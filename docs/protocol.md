@@ -696,7 +696,7 @@ Then, for some message $m$, and $\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{M
 | &nbsp;&nbsp;&nbsp;&nbsp;$`rcpts \gets rcpts \setminus \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch})\}`$                                                                                                        |                                 |                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;$`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$                                                                                                                         |                                 |                                                |
 | $`\forall (pk_{R,i}^{APKE}, pk_{R,i}^{PKE}, pk_{R,i}^{fetch}) \in rcpts`$:                                                                                                                                             |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`pt \gets pk_S^{fetch} \Vert pk_S^{PKE} \Vert m`$                                                                                                                                             |                                 |                                                |
+| &nbsp;&nbsp;&nbsp;&nbsp;$`pt \gets \text{Pad}(pk_S^{fetch} \Vert pk_S^{PKE} \Vert m)`$                                                                                                                                 |                                 |                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;$`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, pk_{R,i}^{fetch})`$ (see note)                                                                                  |                                 |                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;$`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, pk_S^{APKE}, -, -)`$                                                                                                                        |                                 |                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;$`C_S \gets (ct^{APKE}, ct^{PKE})`$                                                                                                                                                            |                                 |                                                |
@@ -796,7 +796,7 @@ For some newsroom $NR$:
 |                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;$`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$                                                             |
 |                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;If $pk_S^{APKE} \neq \bot$: break                                                                                               |
 |                                                                                                                      |                                                | $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, NR, pk_R^{fetch})`$ (see note)                                                   |
-|                                                                                                                      |                                                | $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets pt`$                                                                                                      |
+|                                                                                                                      |                                                | $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$                                                                                        |
 |                                                                                                                      |                                                | If source:                                                                                                                                              |
 |                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;If $`\nexists (\_, \_, pk_S^{APKE}, s, \_, \_) \in roster`$ with $s \in \{\texttt{active}, \texttt{expired}\}$: discard message |
 |                                                                                                                      |                                                | $`fetched \gets fetched \cup \{cid\}`$                                                                                                                  |
@@ -835,13 +835,21 @@ Len: 64 + 32 + 1184 + 1216 + 4 = 2500 bytes
 
 ##### SD-APKE (message) plaintext
 
-<!-- FIXME: protocol versioning?; message padding? https://github.com/freedomofpress/securedrop-protocol/issues/228 -->
+<!-- FIXME: protocol versioning?; https://github.com/freedomofpress/securedrop-protocol/issues/228 -->
 
-`SENDER_FETCH_PUBKEY_BYTES || SENDER_PKE_PUBKEY_BYTES || structured_message_bytes || padding`
+`u32_le(len(content)) || content || 0x00...`
+
+where `content` is
+
+`SENDER_FETCH_PUBKEY_BYTES || SENDER_PKE_PUBKEY_BYTES || structured_message_bytes`
 
 Unpadded len: 32 bytes + 1216 bytes + len(structured_message)
 
-= structured message size + 1248; messages will then be padded to a fixed message size before encryption.
+= structured message size + 1248.
+
+Messages are prefixed with a 4 byte length prefix and zero-padded to a fixed message size before encryption.
+
+<!-- TODO(#229): Specify a padding length -->
 
 ##### SD-PKE (metadata) plaintext
 
