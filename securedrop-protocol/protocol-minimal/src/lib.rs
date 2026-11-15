@@ -49,6 +49,10 @@ pub use sign::{
     Signature, SigningKey, VerifyingKey,
 };
 
+/// This hax-only function exists only to test hax extraction.
+#[cfg(hax)]
+pub fn hax_scenario_root() {}
+
 // Do not make this module public or re-export it anywhere!
 /// It uses the [sealed trait pattern](https://rust-lang.github.io/api-guidelines/future-proofing.html#c-sealed)
 /// to gate features that downstream crates should not implement.
