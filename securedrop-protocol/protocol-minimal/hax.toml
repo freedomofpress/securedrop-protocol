@@ -1,0 +1,46 @@
+# FIXME: Use local Aeneas and Charon binaries built from
+# pereq-dev/aeneas@2b9e3ea4 (from hax-lean@v0.3.43) + pereq-dev/aeneas#93
+# (4e6900dd) until #93 is merged and available in a nightly build.  See
+# "Verification via hax and Lean" in the top-level README.md.
+[tools]
+aeneas = { path = "../../../aeneas/bin/aeneas" }
+charon = { path = "../../../aeneas/charon/bin/charon" }
+
+[scenario.securedrop-protocol-minimal]
+backend = "lean"
+output-dir = "proofs/lean"
+
+# Pull in types from our dependencies.  Requires pereq-dev/aeneas#93.
+charon-args = [
+    "--include",
+    "uuid::Uuid"
+    ]
+
+# Exclusions should mirror "-" exclusions defined in HAX_TARGETS.  Everything
+# else is included.
+#
+# TODO: Revisit these under Aeneas.
+exclude = [
+    "securedrop_protocol_minimal::server::session",
+    "securedrop_protocol_minimal::server::storage",
+
+    "securedrop_protocol_minimal::api::Api",
+    "{impl securedrop_protocol_minimal::api::Api for _}",
+    "securedrop_protocol_minimal::api::JournalistApi",
+    "{impl securedrop_protocol_minimal::api::JournalistApi for _}",
+]
+
+# FIXME: The following need to be opaque (i.e., extract their signatures, not
+# their bodies) and resolved case by case for Aeneas compatibility:
+opaque = [
+    "securedrop_protocol_minimal::client::challenge::solve_fetch_challenges",
+    "securedrop_protocol_minimal::client::message::decrypt_with_sender",
+    "securedrop_protocol_minimal::client::message::decrypt",
+    "securedrop_protocol_minimal::schemes::message::auth_dec",
+    "securedrop_protocol_minimal::schemes::message::auth_enc",
+    "securedrop_protocol_minimal::schemes::metadata::_::from_bytes",
+    "securedrop_protocol_minimal::schemes::metadata::decrypt",
+    "securedrop_protocol_minimal::schemes::sign::{impl securedrop_protocol_minimal::schemes::sign::DomainTag for _}::tag",
+    "securedrop_protocol_minimal::server::challenge::compute_fetch_challenges",
+    "{impl securedrop_protocol_minimal::traits::UserSecret for securedrop_protocol_minimal::source::Source}::keybundles",
+]

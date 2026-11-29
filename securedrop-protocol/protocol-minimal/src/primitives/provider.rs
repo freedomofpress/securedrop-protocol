@@ -208,7 +208,9 @@ pub mod chacha20poly1305 {
     // #[cfg_attr(hax, hax_lib::opaque)]
     // pub(crate) use libcrux_chacha20poly1305::{decrypt, encrypt};
 
-    #[cfg_attr(hax, hax_lib::ensures(|_result| future(ciphertext).len() == ciphertext.len()))]
+    // FIXME: Aeneas's hax specs lose the arguments of opaque (i.e., bodiless)
+    // functions, so the extracted Lean `.spec` doesn't type-check.
+    // #[cfg_attr(hax, hax_lib::ensures(|_result| future(ciphertext).len() == ciphertext.len()))]
     #[cfg_attr(hax, hax_lib::opaque)]
     pub fn encrypt(
         key: &[u8; KEY_LEN],
@@ -256,7 +258,9 @@ pub mod hkdf {
 
     /// HKDF-SHA256
     #[cfg_attr(hax, hax_lib::opaque)]
-    #[cfg_attr(hax, hax_lib::ensures(|_| future(okm).len() == okm.len()))]
+    // FIXME: Aeneas's hax specs lose the arguments of opaque (i.e., bodiless)
+    // functions, so the extracted Lean `.spec` doesn't type-check.
+    // #[cfg_attr(hax, hax_lib::ensures(|_| future(okm).len() == okm.len()))]
     pub(crate) fn sha256(
         okm: &mut [u8],
         salt: &[u8],
