@@ -41,14 +41,4 @@ theorem schemes.pad.pad_message.spec.proof (message : Slice Std.U8) :
   schemes.pad.pad_message.spec message
   := by sorry
 
-@[spec]
-theorem primitives.provider.chacha20poly1305.encrypt.spec.proof :
-  primitives.provider.chacha20poly1305.encrypt.spec
-  := by sorry
-
-@[spec]
-theorem primitives.provider.hkdf.sha256.spec.proof :
-  primitives.provider.hkdf.sha256.spec
-  := by sorry
-
 end securedrop_protocol_minimal

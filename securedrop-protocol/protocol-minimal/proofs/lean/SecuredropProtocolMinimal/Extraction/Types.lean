@@ -25,6 +25,460 @@ set_option maxRecDepth 2048
 
 namespace securedrop_protocol_minimal
 
+/-- [hpke_rs::HpkeError]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-0.8.0/src/lib.rs', lines 158:0-158:18
+    Name pattern: [hpke_rs::HpkeError]
+    Visibility: public -/
+@[discriminant isize, rust_type "hpke_rs::HpkeError"]
+inductive hpke_rs.HpkeError where
+| OpenError : hpke_rs.HpkeError
+| InvalidConfig : hpke_rs.HpkeError
+| InvalidInput : hpke_rs.HpkeError
+| UnknownMode : hpke_rs.HpkeError
+| InconsistentPsk : hpke_rs.HpkeError
+| MissingPsk : hpke_rs.HpkeError
+| UnnecessaryPsk : hpke_rs.HpkeError
+| InsecurePsk : hpke_rs.HpkeError
+| CryptoError : alloc.string.String → hpke_rs.HpkeError
+| MessageLimitReached : hpke_rs.HpkeError
+| InsufficientRandomness : hpke_rs.HpkeError
+
+/-- [hpke_rs::Mode]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-0.8.0/src/lib.rs', lines 255:0-255:13
+    Name pattern: [hpke_rs::Mode]
+    Visibility: public -/
+@[discriminant u8, rust_type "hpke_rs::Mode"]
+inductive hpke_rs.Mode where
+| Base : hpke_rs.Mode
+| Psk : hpke_rs.Mode
+| Auth : hpke_rs.Mode
+| AuthPsk : hpke_rs.Mode
+
+/-- Trait declaration: [rand_core::TryRng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 189:0-189:16
+    Name pattern: [rand_core::TryRng]
+    Visibility: public -/
+@[rust_trait "rand_core::TryRng" (parentClauses := ["coreerrorErrorInst"])]
+structure rand_core.TryRng (Self : Type _) (Self_Error : Type _) where
+  coreerrorErrorInst : core.error.Error Self_Error
+  try_next_u32 : Self → RustM ((core.result.Result Std.U32 Self_Error) ×
+    Self)
+  try_next_u64 : Self → RustM ((core.result.Result Std.U64 Self_Error) ×
+    Self)
+  try_fill_bytes : Self → Slice Std.U8 → RustM ((core.result.Result Unit
+    Self_Error) × Self × (Slice Std.U8))
+
+/-- Trait declaration: [rand_core::TryCryptoRng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 249:0-249:30
+    Name pattern: [rand_core::TryCryptoRng]
+    Visibility: public -/
+@[rust_trait "rand_core::TryCryptoRng" (parentClauses := ["TryRngInst"])]
+structure rand_core.TryCryptoRng (Self : Type _) (Self_Clause0_Error : Type _)
+  where
+  TryRngInst : rand_core.TryRng Self Self_Clause0_Error
+
+/-- [hpke_rs_crypto::types::TwoStageKdfAlgorithm]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/types.rs', lines 342:0-342:29
+    Name pattern: [hpke_rs_crypto::types::TwoStageKdfAlgorithm]
+    Visibility: public -/
+@[discriminant isize, rust_type "hpke_rs_crypto::types::TwoStageKdfAlgorithm"]
+inductive hpke_rs_crypto.types.TwoStageKdfAlgorithm where
+| HkdfSha256 : hpke_rs_crypto.types.TwoStageKdfAlgorithm
+| HkdfSha384 : hpke_rs_crypto.types.TwoStageKdfAlgorithm
+| HkdfSha512 : hpke_rs_crypto.types.TwoStageKdfAlgorithm
+
+/-- [hpke_rs_crypto::types::SingleStageKdfAlgorithm]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/types.rs', lines 321:0-321:32
+    Name pattern: [hpke_rs_crypto::types::SingleStageKdfAlgorithm]
+    Visibility: public -/
+@[discriminant isize, rust_type
+  "hpke_rs_crypto::types::SingleStageKdfAlgorithm"]
+inductive hpke_rs_crypto.types.SingleStageKdfAlgorithm where
+| Shake128 : hpke_rs_crypto.types.SingleStageKdfAlgorithm
+| Shake256 : hpke_rs_crypto.types.SingleStageKdfAlgorithm
+| TurboShake128 : hpke_rs_crypto.types.SingleStageKdfAlgorithm
+| TurboShake256 : hpke_rs_crypto.types.SingleStageKdfAlgorithm
+
+/-- [hpke_rs_crypto::types::KdfAlgorithm]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/types.rs', lines 277:0-277:21
+    Name pattern: [hpke_rs_crypto::types::KdfAlgorithm]
+    Visibility: public -/
+@[discriminant u16 [1,2,3,16,17,18,19], rust_type
+  "hpke_rs_crypto::types::KdfAlgorithm"]
+inductive hpke_rs_crypto.types.KdfAlgorithm where
+| HkdfSha256 : hpke_rs_crypto.types.KdfAlgorithm
+| HkdfSha384 : hpke_rs_crypto.types.KdfAlgorithm
+| HkdfSha512 : hpke_rs_crypto.types.KdfAlgorithm
+| Shake128 : hpke_rs_crypto.types.KdfAlgorithm
+| Shake256 : hpke_rs_crypto.types.KdfAlgorithm
+| TurboShake128 : hpke_rs_crypto.types.KdfAlgorithm
+| TurboShake256 : hpke_rs_crypto.types.KdfAlgorithm
+
+/-- [hpke_rs_crypto::types::AeadAlgorithm]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/types.rs', lines 188:0-188:22
+    Name pattern: [hpke_rs_crypto::types::AeadAlgorithm]
+    Visibility: public -/
+@[discriminant u16 [1,2,3,65535], rust_type
+  "hpke_rs_crypto::types::AeadAlgorithm"]
+inductive hpke_rs_crypto.types.AeadAlgorithm where
+| Aes128Gcm : hpke_rs_crypto.types.AeadAlgorithm
+| Aes256Gcm : hpke_rs_crypto.types.AeadAlgorithm
+| ChaCha20Poly1305 : hpke_rs_crypto.types.AeadAlgorithm
+| HpkeExport : hpke_rs_crypto.types.AeadAlgorithm
+
+/-- [hpke_rs_crypto::types::KemAlgorithm]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/types.rs', lines 15:0-15:21
+    Name pattern: [hpke_rs_crypto::types::KemAlgorithm]
+    Visibility: public -/
+@[discriminant u16 [16,17,18,22,32,33,77,25722,64,65,66,80,81], rust_type
+  "hpke_rs_crypto::types::KemAlgorithm"]
+inductive hpke_rs_crypto.types.KemAlgorithm where
+| DhKemP256 : hpke_rs_crypto.types.KemAlgorithm
+| DhKemP384 : hpke_rs_crypto.types.KemAlgorithm
+| DhKemP521 : hpke_rs_crypto.types.KemAlgorithm
+| DhKemK256 : hpke_rs_crypto.types.KemAlgorithm
+| DhKem25519 : hpke_rs_crypto.types.KemAlgorithm
+| DhKem448 : hpke_rs_crypto.types.KemAlgorithm
+| XWingDraft06Obsolete : hpke_rs_crypto.types.KemAlgorithm
+| XWingDraft06 : hpke_rs_crypto.types.KemAlgorithm
+| MlKem512 : hpke_rs_crypto.types.KemAlgorithm
+| MlKem768 : hpke_rs_crypto.types.KemAlgorithm
+| MlKem1024 : hpke_rs_crypto.types.KemAlgorithm
+| MlKem768P256 : hpke_rs_crypto.types.KemAlgorithm
+| MlKem1024P384 : hpke_rs_crypto.types.KemAlgorithm
+
+/-- [hpke_rs_crypto::error::Error]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/error.rs', lines 10:0-10:14
+    Name pattern: [hpke_rs_crypto::error::Error]
+    Visibility: public -/
+@[discriminant isize, rust_type "hpke_rs_crypto::error::Error"]
+inductive hpke_rs_crypto.error.Error where
+| HpkeInvalidOutputLength : hpke_rs_crypto.error.Error
+| UnknownKdfAlgorithm : hpke_rs_crypto.error.Error
+| KemInvalidSecretKey : hpke_rs_crypto.error.Error
+| KemInvalidPublicKey : hpke_rs_crypto.error.Error
+| KemInvalidCiphertext : hpke_rs_crypto.error.Error
+| UnknownKemAlgorithm : hpke_rs_crypto.error.Error
+| UnsupportedKemOperation : hpke_rs_crypto.error.Error
+| UnknownAeadAlgorithm : hpke_rs_crypto.error.Error
+| AeadInvalidNonce : hpke_rs_crypto.error.Error
+| AeadOpenError : hpke_rs_crypto.error.Error
+| AeadInvalidCiphertext : hpke_rs_crypto.error.Error
+| InsufficientRandomness : hpke_rs_crypto.error.Error
+| CryptoLibraryError : alloc.string.String → hpke_rs_crypto.error.Error
+
+/-- Trait declaration: [hpke_rs_crypto::HpkeCrypto]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/lib.rs', lines 22:0-22:52
+    Name pattern: [hpke_rs_crypto::HpkeCrypto]
+    Visibility: public -/
+@[rust_trait "hpke_rs_crypto::HpkeCrypto"
+  (parentClauses := ["corefmtDebugInst", "rand_coreTryCryptoRngInst"])]
+structure hpke_rs_crypto.HpkeCrypto (Self : Type _) (Self_HpkePrng : Type _)
+  (Self_Clause3_Clause0_Error : Type _) where
+  corefmtDebugInst : core.fmt.Debug Self
+  rand_coreTryCryptoRngInst : rand_core.TryCryptoRng Self_HpkePrng
+    Self_Clause3_Clause0_Error
+  «name» : RustM alloc.string.String
+  supports_kdf : hpke_rs_crypto.types.KdfAlgorithm → RustM
+    (core.result.Result Unit hpke_rs_crypto.error.Error)
+  supports_kem : hpke_rs_crypto.types.KemAlgorithm → RustM
+    (core.result.Result Unit hpke_rs_crypto.error.Error)
+  supports_aead : hpke_rs_crypto.types.AeadAlgorithm → RustM
+    (core.result.Result Unit hpke_rs_crypto.error.Error)
+  kdf_extract : hpke_rs_crypto.types.TwoStageKdfAlgorithm → Slice Std.U8 →
+    Slice Std.U8 → RustM (core.result.Result (alloc.vec.Vec Std.U8)
+    hpke_rs_crypto.error.Error)
+  kdf_expand : hpke_rs_crypto.types.TwoStageKdfAlgorithm → Slice Std.U8 →
+    Slice Std.U8 → Std.Usize → RustM (core.result.Result (alloc.vec.Vec
+    Std.U8) hpke_rs_crypto.error.Error)
+  kdf_derive : hpke_rs_crypto.types.SingleStageKdfAlgorithm → Slice Std.U8
+    → Std.Usize → RustM (core.result.Result (alloc.vec.Vec Std.U8)
+    hpke_rs_crypto.error.Error)
+  dh : hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → Slice Std.U8 →
+    RustM (core.result.Result (alloc.vec.Vec Std.U8)
+    hpke_rs_crypto.error.Error)
+  secret_to_public : hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 →
+    RustM (core.result.Result (alloc.vec.Vec Std.U8)
+    hpke_rs_crypto.error.Error)
+  kem_key_gen : hpke_rs_crypto.types.KemAlgorithm → Self_HpkePrng → RustM
+    ((core.result.Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8))
+    hpke_rs_crypto.error.Error) × Self_HpkePrng)
+  kem_key_gen_derand : hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 →
+    RustM (core.result.Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec
+    Std.U8)) hpke_rs_crypto.error.Error)
+  kem_encaps : hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 →
+    Self_HpkePrng → RustM ((core.result.Result ((alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U8)) hpke_rs_crypto.error.Error) × Self_HpkePrng)
+  kem_encaps_derand : hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 →
+    Slice Std.U8 → RustM (core.result.Result ((alloc.vec.Vec Std.U8) ×
+    (alloc.vec.Vec Std.U8)) hpke_rs_crypto.error.Error)
+  kem_decaps : hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → Slice
+    Std.U8 → RustM (core.result.Result (alloc.vec.Vec Std.U8)
+    hpke_rs_crypto.error.Error)
+  dh_validate_sk : hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → RustM
+    (core.result.Result (alloc.vec.Vec Std.U8) hpke_rs_crypto.error.Error)
+  aead_seal : hpke_rs_crypto.types.AeadAlgorithm → Slice Std.U8 → Slice
+    Std.U8 → Slice Std.U8 → Slice Std.U8 → RustM (core.result.Result
+    (alloc.vec.Vec Std.U8) hpke_rs_crypto.error.Error)
+  aead_open : hpke_rs_crypto.types.AeadAlgorithm → Slice Std.U8 → Slice
+    Std.U8 → Slice Std.U8 → Slice Std.U8 → RustM (core.result.Result
+    (alloc.vec.Vec Std.U8) hpke_rs_crypto.error.Error)
+
+/-- [libcrux_chacha20poly1305::AeadError]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-chacha20poly1305-0.0.10/src/lib.rs', lines 112:0-112:18
+    Name pattern: [libcrux_chacha20poly1305::AeadError]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_chacha20poly1305::AeadError"]
+inductive libcrux_chacha20poly1305.AeadError where
+| PlaintextTooLarge : libcrux_chacha20poly1305.AeadError
+| CiphertextTooLarge : libcrux_chacha20poly1305.AeadError
+| AadTooLarge : libcrux_chacha20poly1305.AeadError
+| CiphertextTooShort : libcrux_chacha20poly1305.AeadError
+| PlaintextTooShort : libcrux_chacha20poly1305.AeadError
+| InvalidCiphertext : libcrux_chacha20poly1305.AeadError
+
+/-- [libcrux_ecdh::hacl::p256::Error]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/hacl/p256.rs', lines 9:0-9:14
+    Name pattern: [libcrux_ecdh::hacl::p256::Error]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_ecdh::hacl::p256::Error"]
+inductive libcrux_ecdh.hacl.p256.Error where
+| InvalidInput : libcrux_ecdh.hacl.p256.Error
+| InvalidScalar : libcrux_ecdh.hacl.p256.Error
+| InvalidPoint : libcrux_ecdh.hacl.p256.Error
+| NoCompressedPoint : libcrux_ecdh.hacl.p256.Error
+| NoUnCompressedPoint : libcrux_ecdh.hacl.p256.Error
+
+/-- [libcrux_ecdh::hacl::curve25519::Error]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/hacl/curve25519.rs', lines 2:0-2:14
+    Name pattern: [libcrux_ecdh::hacl::curve25519::Error]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_ecdh::hacl::curve25519::Error"]
+inductive libcrux_ecdh.hacl.curve25519.Error where
+| InvalidInput : libcrux_ecdh.hacl.curve25519.Error
+
+/-- [libcrux_ecdh::hacl::Error]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/hacl.rs', lines 16:0-16:14
+    Name pattern: [libcrux_ecdh::hacl::Error]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_ecdh::hacl::Error"]
+inductive libcrux_ecdh.hacl.Error where
+| Curve25519 : libcrux_ecdh.hacl.curve25519.Error → libcrux_ecdh.hacl.Error
+| P256 : libcrux_ecdh.hacl.p256.Error → libcrux_ecdh.hacl.Error
+
+/-- [libcrux_ecdh::LowLevelError]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/ecdh.rs', lines 17:0-17:22
+    Name pattern: [libcrux_ecdh::LowLevelError]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_ecdh::LowLevelError"]
+inductive libcrux_ecdh.LowLevelError where
+| Jasmin : alloc.string.String → libcrux_ecdh.LowLevelError
+| Hacl : libcrux_ecdh.hacl.Error → libcrux_ecdh.LowLevelError
+
+/-- [libcrux_ecdh::Error]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/ecdh.rs', lines 23:0-23:14
+    Name pattern: [libcrux_ecdh::Error]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_ecdh::Error"]
+inductive libcrux_ecdh.Error where
+| InvalidPoint : libcrux_ecdh.Error
+| InvalidScalar : libcrux_ecdh.Error
+| UnknownAlgorithm : libcrux_ecdh.Error
+| KeyGenError : libcrux_ecdh.Error
+| Custom : alloc.string.String → libcrux_ecdh.Error
+| Wrap : libcrux_ecdh.LowLevelError → libcrux_ecdh.Error
+
+/-- [libcrux_ecdh::p256_internal::PrivateKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/p256_internal.rs', lines 9:0-9:21
+    Name pattern: [libcrux_ecdh::p256_internal::PrivateKey]
+    Visibility: public -/
+@[reducible, rust_type "libcrux_ecdh::p256_internal::PrivateKey"]
+def libcrux_ecdh.p256_internal.PrivateKey := Array Std.U8 32#usize
+
+/-- [libcrux_ecdh::p256_internal::PublicKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/p256_internal.rs', lines 19:0-19:20
+    Name pattern: [libcrux_ecdh::p256_internal::PublicKey]
+    Visibility: public -/
+@[reducible, rust_type "libcrux_ecdh::p256_internal::PublicKey"]
+def libcrux_ecdh.p256_internal.PublicKey := Array Std.U8 64#usize
+
+/-- [libcrux_ecdh::x25519::PrivateKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/x25519.rs', lines 9:0-9:21
+    Name pattern: [libcrux_ecdh::x25519::PrivateKey]
+    Visibility: public -/
+@[reducible, rust_type "libcrux_ecdh::x25519::PrivateKey"]
+def libcrux_ecdh.x25519.PrivateKey := Array Std.U8 32#usize
+
+/-- [libcrux_ecdh::x25519::PublicKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ecdh-0.0.9/src/x25519.rs', lines 19:0-19:20
+    Name pattern: [libcrux_ecdh::x25519::PublicKey]
+    Visibility: public -/
+@[reducible, rust_type "libcrux_ecdh::x25519::PublicKey"]
+def libcrux_ecdh.x25519.PublicKey := Array Std.U8 32#usize
+
+/-- [libcrux_hkdf::ExpandError]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-hkdf-0.0.9/src/hkdf.rs', lines 593:0-593:20
+    Name pattern: [libcrux_hkdf::ExpandError]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_hkdf::ExpandError"]
+inductive libcrux_hkdf.ExpandError where
+| OutputTooLong : libcrux_hkdf.ExpandError
+| PrkTooShort : libcrux_hkdf.ExpandError
+| ArgumentTooLong : libcrux_hkdf.ExpandError
+| Unknown : libcrux_hkdf.ExpandError
+
+/-- [libcrux_kem::Algorithm]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 103:0-103:18
+    Name pattern: [libcrux_kem::Algorithm]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_kem::Algorithm"]
+inductive libcrux_kem.Algorithm where
+| X25519 : libcrux_kem.Algorithm
+| X448 : libcrux_kem.Algorithm
+| Secp256r1 : libcrux_kem.Algorithm
+| Secp384r1 : libcrux_kem.Algorithm
+| Secp521r1 : libcrux_kem.Algorithm
+| MlKem512 : libcrux_kem.Algorithm
+| MlKem768 : libcrux_kem.Algorithm
+| X25519MlKem768Draft00 : libcrux_kem.Algorithm
+| XWingKemDraft06 : libcrux_kem.Algorithm
+| MlKem1024 : libcrux_kem.Algorithm
+
+/-- [libcrux_kem::Error]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 117:0-117:14
+    Name pattern: [libcrux_kem::Error]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_kem::Error"]
+inductive libcrux_kem.Error where
+| EcDhError : libcrux_ecdh.Error → libcrux_kem.Error
+| KeyGen : libcrux_kem.Error
+| Encapsulate : libcrux_kem.Error
+| Decapsulate : libcrux_kem.Error
+| UnsupportedAlgorithm : libcrux_kem.Error
+| InvalidPrivateKey : libcrux_kem.Error
+| InvalidPublicKey : libcrux_kem.Error
+| InvalidCiphertext : libcrux_kem.Error
+
+/-- [libcrux_kem::X25519MlKem768Draft00PrivateKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 152:0-152:42
+    Name pattern: [libcrux_kem::X25519MlKem768Draft00PrivateKey]
+    Visibility: public -/
+@[rust_type "libcrux_kem::X25519MlKem768Draft00PrivateKey"]
+structure libcrux_kem.X25519MlKem768Draft00PrivateKey where
+  mlkem : libcrux_ml_kem.types.MlKemPrivateKey 2400#usize
+  x25519 : libcrux_ecdh.x25519.PrivateKey
+
+/-- [libcrux_kem::XWingKemDraft06PrivateKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 177:0-177:36
+    Name pattern: [libcrux_kem::XWingKemDraft06PrivateKey]
+    Visibility: public -/
+@[rust_type "libcrux_kem::XWingKemDraft06PrivateKey"]
+structure libcrux_kem.XWingKemDraft06PrivateKey where
+  seed : Array Std.U8 32#usize
+
+/-- [libcrux_kem::PrivateKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 194:0-194:19
+    Name pattern: [libcrux_kem::PrivateKey]
+    Visibility: public -/
+@[discriminant isize, rust_type "libcrux_kem::PrivateKey"]
+inductive libcrux_kem.PrivateKey where
+| X25519 : libcrux_ecdh.x25519.PrivateKey → libcrux_kem.PrivateKey
+| P256 : libcrux_ecdh.p256_internal.PrivateKey → libcrux_kem.PrivateKey
+| MlKem512 :
+  libcrux_ml_kem.types.MlKemPrivateKey 1632#usize →
+  libcrux_kem.PrivateKey
+| MlKem768 :
+  libcrux_ml_kem.types.MlKemPrivateKey 2400#usize →
+  libcrux_kem.PrivateKey
+| X25519MlKem768Draft00 :
+  libcrux_kem.X25519MlKem768Draft00PrivateKey →
+  libcrux_kem.PrivateKey
+| XWingKemDraft06 :
+  libcrux_kem.XWingKemDraft06PrivateKey →
+  libcrux_kem.PrivateKey
+| MlKem1024 :
+  libcrux_ml_kem.types.MlKemPrivateKey 3168#usize →
+  libcrux_kem.PrivateKey
+
+/-- [libcrux_kem::X25519MlKem768Draft00PublicKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 206:0-206:41
+    Name pattern: [libcrux_kem::X25519MlKem768Draft00PublicKey]
+    Visibility: public -/
+@[rust_type "libcrux_kem::X25519MlKem768Draft00PublicKey"]
+structure libcrux_kem.X25519MlKem768Draft00PublicKey where
+  mlkem : libcrux_ml_kem.types.MlKemPublicKey 1184#usize
+  x25519 : libcrux_ecdh.x25519.PublicKey
+
+/-- [libcrux_kem::XWingKemDraft06PublicKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 239:0-239:35
+    Name pattern: [libcrux_kem::XWingKemDraft06PublicKey]
+    Visibility: public -/
+@[rust_type "libcrux_kem::XWingKemDraft06PublicKey"]
+structure libcrux_kem.XWingKemDraft06PublicKey where
+  pk_m : libcrux_ml_kem.types.MlKemPublicKey 1184#usize
+  pk_x : libcrux_ecdh.x25519.PublicKey
+
+/-- [libcrux_kem::PublicKey]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 272:0-272:18
+    Name pattern: [libcrux_kem::PublicKey]
+    Visibility: public -/
+@[discriminant u8, rust_type "libcrux_kem::PublicKey"]
+inductive libcrux_kem.PublicKey where
+| X25519 : libcrux_ecdh.x25519.PublicKey → libcrux_kem.PublicKey
+| P256 : libcrux_ecdh.p256_internal.PublicKey → libcrux_kem.PublicKey
+| MlKem512 :
+  libcrux_ml_kem.types.MlKemPublicKey 800#usize →
+  libcrux_kem.PublicKey
+| MlKem768 :
+  libcrux_ml_kem.types.MlKemPublicKey 1184#usize →
+  libcrux_kem.PublicKey
+| X25519MlKem768Draft00 :
+  libcrux_kem.X25519MlKem768Draft00PublicKey →
+  libcrux_kem.PublicKey
+| XWingKemDraft06 :
+  libcrux_kem.XWingKemDraft06PublicKey →
+  libcrux_kem.PublicKey
+| MlKem1024 :
+  libcrux_ml_kem.types.MlKemPublicKey 1568#usize →
+  libcrux_kem.PublicKey
+
+/-- Trait declaration: [rand_core::Rng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 49:0-49:41
+    Name pattern: [rand_core::Rng]
+    Visibility: public -/
+@[rust_trait "rand_core::Rng" (parentClauses := ["TryRngSelfNeverInst"])]
+structure rand_core.Rng (Self : Type _) where
+  TryRngSelfNeverInst : rand_core.TryRng Self Never
+  next_u32 : Self → RustM (Std.U32 × Self)
+  next_u64 : Self → RustM (Std.U64 × Self)
+  fill_bytes : Self → Slice Std.U8 → RustM (Self × (Slice Std.U8))
+
+/-- Trait declaration: [rand_core::CryptoRng]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 95:0-95:59
+    Name pattern: [rand_core::CryptoRng]
+    Visibility: public -/
+@[rust_trait "rand_core::CryptoRng"
+  (parentClauses := ["RngInst", "TryCryptoRngInst"])]
+structure rand_core.CryptoRng (Self : Type _) (Self_Clause1_Clause0_Error :
+  Type _) where
+  RngInst : rand_core.Rng Self
+  TryCryptoRngInst : rand_core.TryCryptoRng Self Self_Clause1_Clause0_Error
+
+/-- Trait declaration: [rand_core::RngCore]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs', lines 257:0-257:22
+    Name pattern: [rand_core::RngCore]
+    Visibility: public -/
+@[rust_trait "rand_core::RngCore" (parentClauses := ["RngInst"])]
+structure rand_core.RngCore (Self : Type _) where
+  RngInst : rand_core.Rng Self
+
+/-- [uuid::Uuid]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uuid-1.29.0/src/lib.rs', lines 466:0-466:15
+    Name pattern: [uuid::Uuid]
+    Visibility: public -/
+@[reducible, rust_type "uuid::Uuid"]
+def uuid.Uuid := Array Std.U8 16#usize
+
 /-- [securedrop_protocol_minimal::schemes::sign::VerifyingKey]
     Source: 'protocol-minimal/src/schemes/sign.rs', lines 173:0-173:47
     Visibility: public -/
@@ -430,13 +884,13 @@ def primitives.dh_akem.deterministic_keygen.closure := Unit
 def primitives.mlkem.deterministic_keygen.closure := Unit
 
 /-- [securedrop_protocol_minimal::primitives::provider::NoRng]
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 292:0-292:17
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 295:0-295:17
     Visibility: public -/
 @[reducible]
 def primitives.provider.NoRng := Unit
 
 /-- [securedrop_protocol_minimal::primitives::provider::NoRngError]
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 295:0-295:22
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 298:0-298:22
     Visibility: public -/
 @[reducible]
 def primitives.provider.NoRngError := Unit

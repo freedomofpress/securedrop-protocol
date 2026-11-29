@@ -1,6 +1,20 @@
+# FIXME: Use local Aeneas and Charon binaries built from
+# pereq-dev/aeneas@2b9e3ea4 (from hax-lean@v0.3.43) + pereq-dev/aeneas#93
+# (4e6900dd) until #93 is merged and available in a nightly build.  See
+# "Verification via hax and Lean" in the top-level README.md.
+[tools]
+aeneas = { path = "../../../aeneas/bin/aeneas" }
+charon = { path = "../../../aeneas/charon/bin/charon" }
+
 [scenario.securedrop-protocol-minimal]
 backend = "lean"
 output-dir = "proofs/lean"
+
+# Pull in types from our dependencies.  Requires pereq-dev/aeneas#93.
+charon-args = [
+    "--include",
+    "uuid::Uuid"
+    ]
 
 # Exclusions should mirror "-" exclusions defined in HAX_TARGETS.  Everything
 # else is included.

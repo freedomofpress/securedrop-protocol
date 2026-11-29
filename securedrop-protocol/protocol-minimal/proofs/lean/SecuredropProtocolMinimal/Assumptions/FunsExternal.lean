@@ -24,7 +24,546 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
+
+set_option linter.style.nameCheck false
+
+-- FIXME: CoreModels assumes a lifetime-free `Formatter` for
+-- `{Debug,Display}::fmt`, so we have to do (e.g.):
+--
+--  -    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
+--  -    (core.fmt.Formatter → core.fmt.Formatter))
+--  +    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- FIXME: No `format!` in CoreModels v0.3.41. -/
+axiom CoreModels.core.fmt.Arguments.from_str : Str → RustM CoreModels.core.fmt.Arguments
+axiom CoreModels.core.fmt.rt.Argument.new_debug {T : Type} :
+  CoreModels.core.fmt.Debug T → T → RustM CoreModels.core.fmt.rt.Argument
+axiom CoreModels.core.fmt.rt.Argument.new_display {T : Type} :
+  CoreModels.core.fmt.Display T → T → RustM CoreModels.core.fmt.rt.Argument
+axiom alloc.fmt.format : CoreModels.core.fmt.Arguments → RustM String
+axiom alloc.string.String.Insts.CoreFmtDebug : CoreModels.core.fmt.Debug String
+axiom alloc.string.String.Insts.CoreFmtDisplay : CoreModels.core.fmt.Display String
 open securedrop_protocol_minimal
+
+/-- [anyhow::error::{anyhow::Error}::msg]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.104/src/error.rs', lines 77:4-79:51
+    Name pattern: [anyhow::error::{anyhow::Error}::msg]
+    Visibility: public -/
+@[rust_fun "anyhow::error::{anyhow::Error}::msg"]
+axiom anyhow.error.Error.msg
+  {M : Type _} (corefmtDisplayInst : core.fmt.Display M) (corefmtDebugInst :
+  core.fmt.Debug M) :
+  M → RustM anyhow.Error
+
+/-- [anyhow::error::{impl core::fmt::Debug for anyhow::Error}::fmt]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.104/src/error.rs', lines 708:4-708:64
+    Name pattern: [anyhow::error::{core::fmt::Debug<anyhow::Error>}::fmt]
+    Visibility: public -/
+@[rust_fun "anyhow::error::{core::fmt::Debug<anyhow::Error>}::fmt"]
+axiom anyhow.Error.Insts.CoreFmtDebug.fmt
+  :
+  anyhow.Error → core.fmt.Formatter → RustM ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
+/-- [anyhow::__private::format_err]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.104/src/lib.rs', lines 684:4-684:47
+    Name pattern: [anyhow::__private::format_err]
+    Visibility: public -/
+@[rust_fun "anyhow::__private::format_err"]
+axiom anyhow.__private.format_err : core.fmt.Arguments → RustM anyhow.Error
+
+/-- [anyhow::__private::must_use]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.104/src/lib.rs', lines 698:4-698:42
+    Name pattern: [anyhow::__private::must_use]
+    Visibility: public -/
+@[rust_fun "anyhow::__private::must_use"]
+axiom anyhow.__private.must_use : anyhow.Error → RustM anyhow.Error
+
+/-- [hpke_rs::{hpke_rs::Hpke<Crypto, Clause0_HpkePrng, Clause0_Clause3_Clause0_Error>}::new_with_rng]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-0.8.0/src/lib.rs', lines 609:4-615:13
+    Name pattern: [hpke_rs::{hpke_rs::Hpke<@Crypto, @Clause0_HpkePrng, @Clause0_Clause3_Clause0_Error>}::new_with_rng]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs::{hpke_rs::Hpke<@Crypto, @Clause0_HpkePrng, @Clause0_Clause3_Clause0_Error>}::new_with_rng"]
+axiom hpke_rs.Hpke.new_with_rng
+  {Crypto : Type _} {Clause0_HpkePrng : Type _} {Clause0_Clause3_Clause0_Error
+  : Type _} (hpke_rs_cryptoHpkeCryptoInst : hpke_rs_crypto.HpkeCrypto Crypto
+  Clause0_HpkePrng Clause0_Clause3_Clause0_Error) :
+  hpke_rs.Mode → hpke_rs_crypto.types.KemAlgorithm →
+    hpke_rs_crypto.types.KdfAlgorithm → hpke_rs_crypto.types.AeadAlgorithm
+    → Clause0_HpkePrng → RustM (hpke_rs.Hpke Crypto Clause0_HpkePrng
+    Clause0_Clause3_Clause0_Error)
+
+/-- [hpke_rs::{hpke_rs::Hpke<Crypto, Clause0_HpkePrng, Clause0_Clause3_Clause0_Error>}::seal]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-0.8.0/src/lib.rs', lines 724:4-733:60
+    Name pattern: [hpke_rs::{hpke_rs::Hpke<@Crypto, @Clause0_HpkePrng, @Clause0_Clause3_Clause0_Error>}::seal]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs::{hpke_rs::Hpke<@Crypto, @Clause0_HpkePrng, @Clause0_Clause3_Clause0_Error>}::seal"]
+axiom hpke_rs.Hpke.seal
+  {Crypto : Type _} {Clause0_HpkePrng : Type _} {Clause0_Clause3_Clause0_Error
+  : Type _} (hpke_rs_cryptoHpkeCryptoInst : hpke_rs_crypto.HpkeCrypto Crypto
+  Clause0_HpkePrng Clause0_Clause3_Clause0_Error) :
+  hpke_rs.Hpke Crypto Clause0_HpkePrng Clause0_Clause3_Clause0_Error →
+    hpke_rs.HpkePublicKey → Slice Std.U8 → Slice Std.U8 → Slice Std.U8
+    → core.option.Option (Slice Std.U8) → core.option.Option (Slice Std.U8)
+    → core.option.Option hpke_rs.HpkePrivateKey → RustM
+    ((core.result.Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8))
+    hpke_rs.HpkeError) × (hpke_rs.Hpke Crypto Clause0_HpkePrng
+    Clause0_Clause3_Clause0_Error))
+
+/-- [hpke_rs::{impl core::convert::From<alloc::vec::Vec<u8>> for hpke_rs::HpkePrivateKey}::from]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-0.8.0/src/lib.rs', lines 1077:4-1077:31
+    Name pattern: [hpke_rs::{core::convert::From<hpke_rs::HpkePrivateKey, alloc::vec::Vec<u8>>}::from]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs::{core::convert::From<hpke_rs::HpkePrivateKey, alloc::vec::Vec<u8>>}::from"]
+axiom hpke_rs.HpkePrivateKey.Insts.CoreConvertFromVecU8.from
+  : alloc.vec.Vec Std.U8 → RustM hpke_rs.HpkePrivateKey
+
+/-- [hpke_rs::{impl core::convert::From<alloc::vec::Vec<u8>> for hpke_rs::HpkePublicKey}::from]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-0.8.0/src/lib.rs', lines 1128:4-1128:31
+    Name pattern: [hpke_rs::{core::convert::From<hpke_rs::HpkePublicKey, alloc::vec::Vec<u8>>}::from]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs::{core::convert::From<hpke_rs::HpkePublicKey, alloc::vec::Vec<u8>>}::from"]
+axiom hpke_rs.HpkePublicKey.Insts.CoreConvertFromVecU8.from
+  : alloc.vec.Vec Std.U8 → RustM hpke_rs.HpkePublicKey
+
+/-- [hpke_rs_crypto::error::{impl core::fmt::Debug for hpke_rs_crypto::error::Error}::fmt]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/error.rs', lines 9:9-9:14
+    Name pattern: [hpke_rs_crypto::error::{core::fmt::Debug<hpke_rs_crypto::error::Error>}::fmt]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_crypto::error::{core::fmt::Debug<hpke_rs_crypto::error::Error>}::fmt"]
+axiom hpke_rs_crypto.error.Error.Insts.CoreFmtDebug.fmt
+  :
+  hpke_rs_crypto.error.Error → core.fmt.Formatter → RustM
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- [hpke_rs_crypto::error::{impl core::fmt::Display for hpke_rs_crypto::error::Error}::fmt]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/error.rs', lines 55:4-55:72
+    Name pattern: [hpke_rs_crypto::error::{core::fmt::Display<hpke_rs_crypto::error::Error>}::fmt]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_crypto::error::{core::fmt::Display<hpke_rs_crypto::error::Error>}::fmt"]
+axiom hpke_rs_crypto.error.Error.Insts.CoreFmtDisplay.fmt
+  :
+  hpke_rs_crypto.error.Error → core.fmt.Formatter → RustM
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- [hpke_rs_libcrux::{impl core::fmt::Debug for hpke_rs_libcrux::HpkeLibcrux<R>}::fmt]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 54:4-54:72
+    Name pattern: [hpke_rs_libcrux::{core::fmt::Debug<hpke_rs_libcrux::HpkeLibcrux<@R>>}::fmt]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{core::fmt::Debug<hpke_rs_libcrux::HpkeLibcrux<@R>>}::fmt"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.CoreFmtDebug.fmt
+  {R : Type _} :
+  hpke_rs_libcrux.HpkeLibcrux R → core.fmt.Formatter → RustM
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- [hpke_rs_libcrux::{hpke_rs_libcrux::HpkeLibcruxPrng}::try_from_seed]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 109:4-109:63
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_libcrux::HpkeLibcruxPrng}::try_from_seed]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_libcrux::HpkeLibcruxPrng}::try_from_seed"]
+axiom hpke_rs_libcrux.HpkeLibcruxPrng.try_from_seed
+  :
+  Array Std.U8 32#usize → RustM (core.result.Result
+    hpke_rs_libcrux.HpkeLibcruxPrng hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl rand_core::TryRng<hpke_rs_crypto::error::Error> for hpke_rs_libcrux::HpkeLibcruxPrng}::try_fill_bytes]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 150:4-150:75
+    Name pattern: [hpke_rs_libcrux::{rand_core::TryRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>}::try_fill_bytes]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{rand_core::TryRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>}::try_fill_bytes"]
+axiom hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryRngError.try_fill_bytes
+  :
+  hpke_rs_libcrux.HpkeLibcruxPrng → Slice Std.U8 → RustM
+    ((core.result.Result Unit hpke_rs_crypto.error.Error) ×
+    hpke_rs_libcrux.HpkeLibcruxPrng × (Slice Std.U8))
+
+/-- [hpke_rs_libcrux::{impl rand_core::TryRng<hpke_rs_crypto::error::Error> for hpke_rs_libcrux::HpkeLibcruxPrng}::try_next_u64]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 144:4-144:58
+    Name pattern: [hpke_rs_libcrux::{rand_core::TryRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>}::try_next_u64]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{rand_core::TryRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>}::try_next_u64"]
+axiom hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryRngError.try_next_u64
+  :
+  hpke_rs_libcrux.HpkeLibcruxPrng → RustM ((core.result.Result Std.U64
+    hpke_rs_crypto.error.Error) × hpke_rs_libcrux.HpkeLibcruxPrng)
+
+/-- [hpke_rs_libcrux::{impl rand_core::TryRng<hpke_rs_crypto::error::Error> for hpke_rs_libcrux::HpkeLibcruxPrng}::try_next_u32]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 138:4-138:58
+    Name pattern: [hpke_rs_libcrux::{rand_core::TryRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>}::try_next_u32]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{rand_core::TryRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>}::try_next_u32"]
+axiom hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryRngError.try_next_u32
+  :
+  hpke_rs_libcrux.HpkeLibcruxPrng → RustM ((core.result.Result Std.U32
+    hpke_rs_crypto.error.Error) × hpke_rs_libcrux.HpkeLibcruxPrng)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::supports_aead]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 564:4-564:62
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::supports_aead]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::supports_aead"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.supports_aead
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.AeadAlgorithm → RustM (core.result.Result Unit
+    hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::supports_kem]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 541:4-541:59
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::supports_kem]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::supports_kem"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.supports_kem
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → RustM (core.result.Result Unit
+    hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::supports_kdf]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 522:4-522:59
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::supports_kdf]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::supports_kdf"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.supports_kdf
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KdfAlgorithm → RustM (core.result.Result Unit
+    hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::aead_open]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 476:4-482:31
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::aead_open]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::aead_open"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.aead_open
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.AeadAlgorithm → Slice Std.U8 → Slice Std.U8 →
+    Slice Std.U8 → Slice Std.U8 → RustM (core.result.Result (alloc.vec.Vec
+    Std.U8) hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::aead_seal]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 442:4-448:31
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::aead_seal]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::aead_seal"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.aead_seal
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.AeadAlgorithm → Slice Std.U8 → Slice Std.U8 →
+    Slice Std.U8 → Slice Std.U8 → RustM (core.result.Result (alloc.vec.Vec
+    Std.U8) hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::dh_validate_sk]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 426:4-426:77
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::dh_validate_sk]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::dh_validate_sk"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.dh_validate_sk
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → RustM
+    (core.result.Result (alloc.vec.Vec Std.U8) hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::kem_decaps]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 385:4-385:86
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_decaps]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_decaps"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_decaps
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → Slice Std.U8 → RustM
+    (core.result.Result (alloc.vec.Vec Std.U8) hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::kem_encaps_derand]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 364:4-368:42
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_encaps_derand]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_encaps_derand"]
+axiom
+  hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_encaps_derand
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → Slice Std.U8 → RustM
+    (core.result.Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8))
+    hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::kem_encaps]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 335:4-339:42
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_encaps]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_encaps"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_encaps
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → R → RustM
+    ((core.result.Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8))
+    hpke_rs_crypto.error.Error) × R)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::kem_key_gen_derand]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 301:4-301:94
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_key_gen_derand]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_key_gen_derand"]
+axiom
+  hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_key_gen_derand
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → RustM
+    (core.result.Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8))
+    hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::kem_key_gen]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 251:4-254:42
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_key_gen]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kem_key_gen"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_key_gen
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → R → RustM ((core.result.Result
+    ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec Std.U8))
+    hpke_rs_crypto.error.Error) × R)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::secret_to_public]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 233:4-233:79
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::secret_to_public]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::secret_to_public"]
+axiom
+  hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.secret_to_public
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → RustM
+    (core.result.Result (alloc.vec.Vec Std.U8) hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::dh]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 201:4-201:76
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::dh]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::dh"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.dh
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.KemAlgorithm → Slice Std.U8 → Slice Std.U8 → RustM
+    (core.result.Result (alloc.vec.Vec Std.U8) hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::kdf_derive]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 195:4-195:95
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kdf_derive]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kdf_derive"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kdf_derive
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.SingleStageKdfAlgorithm → Slice Std.U8 → Std.Usize
+    → RustM (core.result.Result (alloc.vec.Vec Std.U8)
+    hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::kdf_expand]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 182:4-187:31
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kdf_expand]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kdf_expand"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kdf_expand
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.TwoStageKdfAlgorithm → Slice Std.U8 → Slice Std.U8
+    → Std.Usize → RustM (core.result.Result (alloc.vec.Vec Std.U8)
+    hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::kdf_extract]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 174:4-174:96
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kdf_extract]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::kdf_extract"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kdf_extract
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  hpke_rs_crypto.types.TwoStageKdfAlgorithm → Slice Std.U8 → Slice Std.U8
+    → RustM (core.result.Result (alloc.vec.Vec Std.U8)
+    hpke_rs_crypto.error.Error)
+
+/-- [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}::name]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 170:4-170:23
+    Name pattern: [hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::name]
+    Visibility: public -/
+@[rust_fun
+  "hpke_rs_libcrux::{hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>}::name"]
+axiom hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.name
+  {R : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) :
+  RustM alloc.string.String
+
+/-- [libcrux_chacha20poly1305::KEY_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-chacha20poly1305-0.0.10/src/lib.rs', lines 86:0-86:24
+    Name pattern: [libcrux_chacha20poly1305::KEY_LEN]
+    Visibility: public -/
+@[rust_const "libcrux_chacha20poly1305::KEY_LEN"]
+axiom libcrux_chacha20poly1305.KEY_LEN : RustM Std.Usize
+
+/-- [libcrux_chacha20poly1305::TAG_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-chacha20poly1305-0.0.10/src/lib.rs', lines 89:0-89:24
+    Name pattern: [libcrux_chacha20poly1305::TAG_LEN]
+    Visibility: public -/
+@[rust_const "libcrux_chacha20poly1305::TAG_LEN"]
+axiom libcrux_chacha20poly1305.TAG_LEN : RustM Std.Usize
+
+/-- [libcrux_chacha20poly1305::NONCE_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-chacha20poly1305-0.0.10/src/lib.rs', lines 92:0-92:26
+    Name pattern: [libcrux_chacha20poly1305::NONCE_LEN]
+    Visibility: public -/
+@[rust_const "libcrux_chacha20poly1305::NONCE_LEN"]
+axiom libcrux_chacha20poly1305.NONCE_LEN : RustM Std.Usize
+
+/-- [libcrux_chacha20poly1305::{impl core::fmt::Debug for libcrux_chacha20poly1305::AeadError}::fmt]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-chacha20poly1305-0.0.10/src/lib.rs', lines 111:9-111:14
+    Name pattern: [libcrux_chacha20poly1305::{core::fmt::Debug<libcrux_chacha20poly1305::AeadError>}::fmt]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_chacha20poly1305::{core::fmt::Debug<libcrux_chacha20poly1305::AeadError>}::fmt"]
+axiom libcrux_chacha20poly1305.AeadError.Insts.CoreFmtDebug.fmt
+  :
+  libcrux_chacha20poly1305.AeadError → core.fmt.Formatter → RustM
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-- [libcrux_curve25519::DK_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-curve25519-0.0.9/src/lib.rs', lines 13:0-13:23
+    Name pattern: [libcrux_curve25519::DK_LEN]
+    Visibility: public -/
+@[rust_const "libcrux_curve25519::DK_LEN"]
+axiom libcrux_curve25519.DK_LEN : RustM Std.Usize
+
+/-- [libcrux_curve25519::EK_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-curve25519-0.0.9/src/lib.rs', lines 16:0-16:23
+    Name pattern: [libcrux_curve25519::EK_LEN]
+    Visibility: public -/
+@[rust_const "libcrux_curve25519::EK_LEN"]
+axiom libcrux_curve25519.EK_LEN : RustM Std.Usize
+
+/-- [libcrux_curve25519::SS_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-curve25519-0.0.9/src/lib.rs', lines 19:0-19:23
+    Name pattern: [libcrux_curve25519::SS_LEN]
+    Visibility: public -/
+@[rust_const "libcrux_curve25519::SS_LEN"]
+axiom libcrux_curve25519.SS_LEN : RustM Std.Usize
+
+/-- [libcrux_kem::{impl core::fmt::Debug for libcrux_kem::Error}::fmt]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 116:9-116:14
+    Name pattern: [libcrux_kem::{core::fmt::Debug<libcrux_kem::Error>}::fmt]
+    Visibility: public -/
+@[rust_fun "libcrux_kem::{core::fmt::Debug<libcrux_kem::Error>}::fmt"]
+axiom libcrux_kem.Error.Insts.CoreFmtDebug.fmt
+  :
+  libcrux_kem.Error → core.fmt.Formatter → RustM ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
+/-- [libcrux_kem::{libcrux_kem::PrivateKey}::encode]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 402:4-402:35
+    Name pattern: [libcrux_kem::{libcrux_kem::PrivateKey}::encode]
+    Visibility: public -/
+@[rust_fun "libcrux_kem::{libcrux_kem::PrivateKey}::encode"]
+axiom libcrux_kem.PrivateKey.encode
+  : libcrux_kem.PrivateKey → RustM (alloc.vec.Vec Std.U8)
+
+/-- [libcrux_kem::{libcrux_kem::PublicKey}::encode]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 602:4-602:35
+    Name pattern: [libcrux_kem::{libcrux_kem::PublicKey}::encode]
+    Visibility: public -/
+@[rust_fun "libcrux_kem::{libcrux_kem::PublicKey}::encode"]
+axiom libcrux_kem.PublicKey.encode
+  : libcrux_kem.PublicKey → RustM (alloc.vec.Vec Std.U8)
+
+/-- [libcrux_kem::key_gen]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 776:0-779:43
+    Name pattern: [libcrux_kem::key_gen]
+    Visibility: public -/
+@[rust_fun "libcrux_kem::key_gen"]
+axiom libcrux_kem.key_gen
+  {T0 : Type _} {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst :
+  rand_core.TryCryptoRng T0 Clause0_Clause0_Error) :
+  libcrux_kem.Algorithm → T0 → RustM ((core.result.Result
+    (libcrux_kem.PrivateKey × libcrux_kem.PublicKey) libcrux_kem.Error) × T0)
+
+/-- [libcrux_kem::key_gen_derand]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 839:0-839:92
+    Name pattern: [libcrux_kem::key_gen_derand]
+    Visibility: public -/
+@[rust_fun "libcrux_kem::key_gen_derand"]
+axiom libcrux_kem.key_gen_derand
+  :
+  libcrux_kem.Algorithm → Slice Std.U8 → RustM (core.result.Result
+    (libcrux_kem.PrivateKey × libcrux_kem.PublicKey) libcrux_kem.Error)
+
+/-- [libcrux_ml_kem::mlkem768::generate_key_pair]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ml-kem-0.0.11/src/mlkem768.rs', lines 465:0-465:87
+    Name pattern: [libcrux_ml_kem::mlkem768::generate_key_pair]
+    Visibility: public -/
+@[rust_fun "libcrux_ml_kem::mlkem768::generate_key_pair"]
+axiom libcrux_ml_kem.mlkem768.generate_key_pair
+  :
+  Array Std.U8 64#usize → RustM (libcrux_ml_kem.types.MlKemKeyPair 2400#usize
+    1184#usize)
+
+/-- [libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemPrivateKey<SIZE>}::as_slice]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ml-kem-0.0.11/src/types.rs', lines 60:12-60:49; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ml-kem-0.0.11/src/types.rs', lines 139:0-139:62
+    Name pattern: [libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemPrivateKey<@SIZE>}::as_slice]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemPrivateKey<@SIZE>}::as_slice"]
+axiom libcrux_ml_kem.types.MlKemPrivateKey.as_slice
+  {SIZE : Std.Usize} :
+  libcrux_ml_kem.types.MlKemPrivateKey SIZE → RustM (Array Std.U8 SIZE)
+
+/-- [libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemPublicKey<SIZE>}::as_slice]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ml-kem-0.0.11/src/types.rs', lines 60:12-60:49; this code is generated from a macro invocation at: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ml-kem-0.0.11/src/types.rs', lines 140:0-140:60
+    Name pattern: [libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemPublicKey<@SIZE>}::as_slice]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemPublicKey<@SIZE>}::as_slice"]
+axiom libcrux_ml_kem.types.MlKemPublicKey.as_slice
+  {SIZE : Std.Usize} :
+  libcrux_ml_kem.types.MlKemPublicKey SIZE → RustM (Array Std.U8 SIZE)
+
+/-- [libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemKeyPair<PRIVATE_KEY_SIZE, PUBLIC_KEY_SIZE>}::into_parts]:
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-ml-kem-0.0.11/src/types.rs', lines 314:4-319:5
+    Name pattern: [libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemKeyPair<@PRIVATE_KEY_SIZE, @PUBLIC_KEY_SIZE>}::into_parts]
+    Visibility: public -/
+@[rust_fun
+  "libcrux_ml_kem::types::{libcrux_ml_kem::types::MlKemKeyPair<@PRIVATE_KEY_SIZE, @PUBLIC_KEY_SIZE>}::into_parts"]
+axiom libcrux_ml_kem.types.MlKemKeyPair.into_parts
+  {PRIVATE_KEY_SIZE : Std.Usize} {PUBLIC_KEY_SIZE : Std.Usize} :
+  libcrux_ml_kem.types.MlKemKeyPair PRIVATE_KEY_SIZE PUBLIC_KEY_SIZE → RustM
+    ((libcrux_ml_kem.types.MlKemPrivateKey PRIVATE_KEY_SIZE) ×
+    (libcrux_ml_kem.types.MlKemPublicKey PUBLIC_KEY_SIZE))
 
 /-- [securedrop_protocol_minimal::client::challenge::solve_fetch_challenges]:
     Source: 'protocol-minimal/src/client/challenge.rs', lines 11:0-37:1
@@ -99,8 +638,7 @@ axiom client.message.decrypt_with_sender
 axiom client.plaintext.Plaintext.Insts.CoreFmtDebug.fmt
   :
   client.plaintext.Plaintext → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataPublicKey}::from_bytes]:
     Source: 'protocol-minimal/src/schemes/metadata.rs', lines 195:4-204:5
@@ -212,8 +750,7 @@ axiom journalist.EphemeralBundleBytes.into_bundle
 axiom keys.bundle.KeyBundlePublic.Insts.CoreFmtDebug.fmt
   :
   keys.bundle.KeyBundlePublic → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::keys::bundle::{impl core::fmt::Debug for securedrop_protocol_minimal::keys::bundle::LongtermKeyBundle}::fmt]:
     Source: 'protocol-minimal/src/keys/bundle.rs', lines 49:9-49:14
@@ -221,8 +758,7 @@ axiom keys.bundle.KeyBundlePublic.Insts.CoreFmtDebug.fmt
 axiom keys.bundle.LongtermKeyBundle.Insts.CoreFmtDebug.fmt
   :
   keys.bundle.LongtermKeyBundle → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::provider::ed25519::keygen]:
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 121:4-125:5 -/
@@ -245,8 +781,7 @@ axiom primitives.provider.ed25519.secret_to_public
 axiom primitives.dh_akem.DhAkemPublicKey.Insts.CoreFmtDebug.fmt
   :
   primitives.dh_akem.DhAkemPublicKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::dh_akem::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::dh_akem::DhAkemPrivateKey}::fmt]:
     Source: 'protocol-minimal/src/primitives/dh_akem.rs', lines 17:9-17:14
@@ -254,8 +789,7 @@ axiom primitives.dh_akem.DhAkemPublicKey.Insts.CoreFmtDebug.fmt
 axiom primitives.dh_akem.DhAkemPrivateKey.Insts.CoreFmtDebug.fmt
   :
   primitives.dh_akem.DhAkemPrivateKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::dh_akem::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::dh_akem::DhAkemSecret}::fmt]:
     Source: 'protocol-minimal/src/primitives/dh_akem.rs', lines 21:9-21:14
@@ -263,8 +797,7 @@ axiom primitives.dh_akem.DhAkemPrivateKey.Insts.CoreFmtDebug.fmt
 axiom primitives.dh_akem.DhAkemSecret.Insts.CoreFmtDebug.fmt
   :
   primitives.dh_akem.DhAkemSecret → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::provider::mlkem::KEY_GENERATION_SEED_SIZE]
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 191:4-191:96 -/
@@ -276,8 +809,7 @@ axiom primitives.provider.mlkem.KEY_GENERATION_SEED_SIZE : RustM Std.Usize
 axiom primitives.mlkem.MLKEM768PublicKey.Insts.CoreFmtDebug.fmt
   :
   primitives.mlkem.MLKEM768PublicKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::mlkem::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::mlkem::MLKEM768PrivateKey}::fmt]:
     Source: 'protocol-minimal/src/primitives/mlkem.rs', lines 20:9-20:14
@@ -285,8 +817,7 @@ axiom primitives.mlkem.MLKEM768PublicKey.Insts.CoreFmtDebug.fmt
 axiom primitives.mlkem.MLKEM768PrivateKey.Insts.CoreFmtDebug.fmt
   :
   primitives.mlkem.MLKEM768PrivateKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::provider::ristretto255::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::provider::ristretto255::Point}::fmt]:
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 44:26-44:31
@@ -294,8 +825,7 @@ axiom primitives.mlkem.MLKEM768PrivateKey.Insts.CoreFmtDebug.fmt
 axiom primitives.provider.ristretto255.Point.Insts.CoreFmtDebug.fmt
   :
   primitives.provider.ristretto255.Point → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::provider::ristretto255::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::provider::ristretto255::Scalar}::fmt]:
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 49:26-49:31
@@ -303,8 +833,7 @@ axiom primitives.provider.ristretto255.Point.Insts.CoreFmtDebug.fmt
 axiom primitives.provider.ristretto255.Scalar.Insts.CoreFmtDebug.fmt
   :
   primitives.provider.ristretto255.Scalar → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::provider::ristretto255::scalar_decode]:
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 67:4-70:5 -/
@@ -368,8 +897,7 @@ axiom primitives.provider.constants.LEN_KMID : RustM Std.Usize
 axiom primitives.provider.NoRngError.Insts.CoreFmtDebug.fmt
   :
   primitives.provider.NoRngError → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::ristretto255::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::ristretto255::DHPublicKey}::fmt]:
     Source: 'protocol-minimal/src/primitives/ristretto255.rs', lines 22:9-22:14
@@ -377,8 +905,7 @@ axiom primitives.provider.NoRngError.Insts.CoreFmtDebug.fmt
 axiom primitives.ristretto255.DHPublicKey.Insts.CoreFmtDebug.fmt
   :
   primitives.ristretto255.DHPublicKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::ristretto255::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::ristretto255::DHPrivateKey}::fmt]:
     Source: 'protocol-minimal/src/primitives/ristretto255.rs', lines 29:9-29:14
@@ -386,8 +913,7 @@ axiom primitives.ristretto255.DHPublicKey.Insts.CoreFmtDebug.fmt
 axiom primitives.ristretto255.DHPrivateKey.Insts.CoreFmtDebug.fmt
   :
   primitives.ristretto255.DHPrivateKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::xwing::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::xwing::XWingPublicKey}::fmt]:
     Source: 'protocol-minimal/src/primitives/xwing.rs', lines 12:9-12:14
@@ -395,8 +921,7 @@ axiom primitives.ristretto255.DHPrivateKey.Insts.CoreFmtDebug.fmt
 axiom primitives.xwing.XWingPublicKey.Insts.CoreFmtDebug.fmt
   :
   primitives.xwing.XWingPublicKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::primitives::xwing::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::xwing::XWingPrivateKey}::fmt]:
     Source: 'protocol-minimal/src/primitives/xwing.rs', lines 16:9-16:14
@@ -404,8 +929,7 @@ axiom primitives.xwing.XWingPublicKey.Insts.CoreFmtDebug.fmt
 axiom primitives.xwing.XWingPrivateKey.Insts.CoreFmtDebug.fmt
   :
   primitives.xwing.XWingPrivateKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::message::{impl core::fmt::Debug for securedrop_protocol_minimal::schemes::message::MessagePublicKey}::fmt]:
     Source: 'protocol-minimal/src/schemes/message.rs', lines 60:9-60:14
@@ -413,8 +937,7 @@ axiom primitives.xwing.XWingPrivateKey.Insts.CoreFmtDebug.fmt
 axiom schemes.message.MessagePublicKey.Insts.CoreFmtDebug.fmt
   :
   schemes.message.MessagePublicKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::message::{impl core::fmt::Debug for securedrop_protocol_minimal::schemes::message::MessageCiphertext}::fmt]:
     Source: 'protocol-minimal/src/schemes/message.rs', lines 153:9-153:14
@@ -422,8 +945,7 @@ axiom schemes.message.MessagePublicKey.Insts.CoreFmtDebug.fmt
 axiom schemes.message.MessageCiphertext.Insts.CoreFmtDebug.fmt
   :
   schemes.message.MessageCiphertext → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::message::auth_dec]:
     Source: 'protocol-minimal/src/schemes/message.rs', lines 339:0-379:1
@@ -441,8 +963,7 @@ axiom schemes.message.auth_dec
 axiom schemes.metadata.MetadataPublicKey.Insts.CoreFmtDebug.fmt
   :
   schemes.metadata.MetadataPublicKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{impl core::fmt::Debug for securedrop_protocol_minimal::schemes::metadata::MetadataCiphertext}::fmt]:
     Source: 'protocol-minimal/src/schemes/metadata.rs', lines 87:9-87:14
@@ -450,8 +971,7 @@ axiom schemes.metadata.MetadataPublicKey.Insts.CoreFmtDebug.fmt
 axiom schemes.metadata.MetadataCiphertext.Insts.CoreFmtDebug.fmt
   :
   schemes.metadata.MetadataCiphertext → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataCiphertext}::from_bytes]:
     Source: 'protocol-minimal/src/schemes/metadata.rs', lines 114:4-131:5
@@ -475,8 +995,7 @@ axiom schemes.metadata.decrypt
 axiom schemes.sign.JournalistLongTermKey.Insts.CoreFmtDebug.fmt
   :
   schemes.sign.JournalistLongTermKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::sign::{impl core::fmt::Debug for securedrop_protocol_minimal::schemes::sign::JournalistEphemeralKey}::fmt]:
     Source: 'protocol-minimal/src/schemes/sign.rs', lines 41:9-41:14
@@ -484,8 +1003,7 @@ axiom schemes.sign.JournalistLongTermKey.Insts.CoreFmtDebug.fmt
 axiom schemes.sign.JournalistEphemeralKey.Insts.CoreFmtDebug.fmt
   :
   schemes.sign.JournalistEphemeralKey → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::sign::{impl core::fmt::Debug for securedrop_protocol_minimal::schemes::sign::NewsroomOnJournalist}::fmt]:
     Source: 'protocol-minimal/src/schemes/sign.rs', lines 45:9-45:14
@@ -493,8 +1011,7 @@ axiom schemes.sign.JournalistEphemeralKey.Insts.CoreFmtDebug.fmt
 axiom schemes.sign.NewsroomOnJournalist.Insts.CoreFmtDebug.fmt
   :
   schemes.sign.NewsroomOnJournalist → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::sign::{impl core::fmt::Debug for securedrop_protocol_minimal::schemes::sign::FpfOnNewsroom}::fmt]:
     Source: 'protocol-minimal/src/schemes/sign.rs', lines 49:9-49:14
@@ -502,8 +1019,7 @@ axiom schemes.sign.NewsroomOnJournalist.Insts.CoreFmtDebug.fmt
 axiom schemes.sign.FpfOnNewsroom.Insts.CoreFmtDebug.fmt
   :
   schemes.sign.FpfOnNewsroom → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::schemes::sign::{impl securedrop_protocol_minimal::schemes::sign::DomainTag for securedrop_protocol_minimal::schemes::sign::NewsroomOnJournalist}::tag]:
     Source: 'protocol-minimal/src/schemes/sign.rs', lines 73:4-75:5
@@ -540,8 +1056,7 @@ axiom server.challenge.compute_fetch_challenges
 axiom source.SourcePublicView.Insts.CoreFmtDebug.fmt
   :
   source.SourcePublicView → core.fmt.Formatter → RustM ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter × (core.fmt.Formatter →
-    core.fmt.Formatter))
+    Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::source::{impl securedrop_protocol_minimal::traits::UserSecret for securedrop_protocol_minimal::source::Source}::keybundles]:
     Source: 'protocol-minimal/src/source.rs', lines 110:4-112:5
@@ -581,8 +1096,7 @@ axiom source.Source.from_master_key
 axiom wire.bundle.SignedLongtermKeyBundle.Insts.CoreFmtDebug.fmt
   :
   wire.bundle.SignedLongtermKeyBundle → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::core::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::core::FetchResponse}::fmt]:
     Source: 'protocol-minimal/src/wire/core.rs', lines 94:16-94:21
@@ -590,8 +1104,7 @@ axiom wire.bundle.SignedLongtermKeyBundle.Insts.CoreFmtDebug.fmt
 axiom wire.core.FetchResponse.Insts.CoreFmtDebug.fmt
   :
   wire.core.FetchResponse → core.fmt.Formatter → RustM ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter × (core.fmt.Formatter →
-    core.fmt.Formatter))
+    Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::core::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::core::Envelope}::fmt]:
     Source: 'protocol-minimal/src/wire/core.rs', lines 116:9-116:14
@@ -599,8 +1112,7 @@ axiom wire.core.FetchResponse.Insts.CoreFmtDebug.fmt
 axiom wire.core.Envelope.Insts.CoreFmtDebug.fmt
   :
   wire.core.Envelope → core.fmt.Formatter → RustM ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter × (core.fmt.Formatter →
-    core.fmt.Formatter))
+    core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::enrollment::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::enrollment::Enrollment}::fmt]:
     Source: 'protocol-minimal/src/wire/enrollment.rs', lines 6:16-6:21
@@ -608,8 +1120,7 @@ axiom wire.core.Envelope.Insts.CoreFmtDebug.fmt
 axiom wire.enrollment.Enrollment.Insts.CoreFmtDebug.fmt
   :
   wire.enrollment.Enrollment → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::setup::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::setup::NewsroomSetupRequest}::fmt]:
     Source: 'protocol-minimal/src/wire/setup.rs', lines 19:9-19:14
@@ -617,8 +1128,7 @@ axiom wire.enrollment.Enrollment.Insts.CoreFmtDebug.fmt
 axiom wire.setup.NewsroomSetupRequest.Insts.CoreFmtDebug.fmt
   :
   wire.setup.NewsroomSetupRequest → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::setup::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::setup::NewsroomSetupResponse}::fmt]:
     Source: 'protocol-minimal/src/wire/setup.rs', lines 27:9-27:14
@@ -626,8 +1136,7 @@ axiom wire.setup.NewsroomSetupRequest.Insts.CoreFmtDebug.fmt
 axiom wire.setup.NewsroomSetupResponse.Insts.CoreFmtDebug.fmt
   :
   wire.setup.NewsroomSetupResponse → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::setup::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::setup::JournalistSetupRequest}::fmt]:
     Source: 'protocol-minimal/src/wire/setup.rs', lines 36:9-36:14
@@ -635,8 +1144,7 @@ axiom wire.setup.NewsroomSetupResponse.Insts.CoreFmtDebug.fmt
 axiom wire.setup.JournalistSetupRequest.Insts.CoreFmtDebug.fmt
   :
   wire.setup.JournalistSetupRequest → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::setup::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::setup::JournalistSetupResponse}::fmt]:
     Source: 'protocol-minimal/src/wire/setup.rs', lines 45:9-45:14
@@ -644,8 +1152,7 @@ axiom wire.setup.JournalistSetupRequest.Insts.CoreFmtDebug.fmt
 axiom wire.setup.JournalistSetupResponse.Insts.CoreFmtDebug.fmt
   :
   wire.setup.JournalistSetupResponse → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::setup::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::setup::JournalistEphemeralKeyRequest}::fmt]:
     Source: 'protocol-minimal/src/wire/setup.rs', lines 55:9-55:14
@@ -653,8 +1160,7 @@ axiom wire.setup.JournalistSetupResponse.Insts.CoreFmtDebug.fmt
 axiom wire.setup.JournalistEphemeralKeyRequest.Insts.CoreFmtDebug.fmt
   :
   wire.setup.JournalistEphemeralKeyRequest → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- [securedrop_protocol_minimal::wire::setup::{impl core::fmt::Debug for securedrop_protocol_minimal::wire::setup::JournalistEphemeralKeyResponse}::fmt]:
     Source: 'protocol-minimal/src/wire/setup.rs', lines 68:9-68:14
@@ -662,6 +1168,4 @@ axiom wire.setup.JournalistEphemeralKeyRequest.Insts.CoreFmtDebug.fmt
 axiom wire.setup.JournalistEphemeralKeyResponse.Insts.CoreFmtDebug.fmt
   :
   wire.setup.JournalistEphemeralKeyResponse → core.fmt.Formatter → RustM
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter ×
-    (core.fmt.Formatter → core.fmt.Formatter))
-
+    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)

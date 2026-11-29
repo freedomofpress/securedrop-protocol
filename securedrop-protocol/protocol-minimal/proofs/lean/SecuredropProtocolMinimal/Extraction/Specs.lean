@@ -64,48 +64,4 @@ def schemes.pad.pad_message.spec (message : Slice Std.U8) : Prop :=
   schemes.pad.pad_message message
   ⦃ ⇓ res => ⌜ True ⌝ ⦄
 
-
-/-- [securedrop_protocol_minimal::primitives::provider::chacha20poly1305::encrypt::post]:
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 211:20-211:92 -/
-@[reducible]
-def primitives.provider.chacha20poly1305.encrypt.post
-  (key : Array Std.U8 32#usize) (plaintext : Slice Std.U8)
-  (ciphertext : Slice Std.U8) (aad : Slice Std.U8)
-  (nonce : Array Std.U8 12#usize)
-  (p : ((core.result.Result Unit libcrux_chacha20poly1305.AeadError) × (Slice
-  Std.U8))) :
-  RustM Bool
-  := do
-  let (_, ciphertext_future) := p
-  let i ← core.slice.Slice.len ciphertext_future
-  let i1 ← core.slice.Slice.len ciphertext
-  ok (i = i1)
-
-def primitives.provider.chacha20poly1305.encrypt.spec : Prop :=
-  ⦃ ⌜ True ⌝ ⦄
-  primitives.provider.chacha20poly1305.encrypt
-  ⦃ ⇓ res =>
-  ⌜ (primitives.provider.chacha20poly1305.encrypt.post res).holds ⌝ ⦄
-
-
-/-- [securedrop_protocol_minimal::primitives::provider::hkdf::sha256::post]:
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 259:4-259:74 -/
-@[reducible]
-def primitives.provider.hkdf.sha256.post
-  (okm : Slice Std.U8) (salt : Slice Std.U8) (ikm : Slice Std.U8)
-  (info : Slice Std.U8)
-  (p : ((core.result.Result Unit libcrux_hkdf.ExpandError) × (Slice Std.U8)))
-  :
-  RustM Bool
-  := do
-  let (_, okm_future) := p
-  let i ← core.slice.Slice.len okm_future
-  let i1 ← core.slice.Slice.len okm
-  ok (i = i1)
-
-def primitives.provider.hkdf.sha256.spec : Prop :=
-  ⦃ ⌜ True ⌝ ⦄
-  primitives.provider.hkdf.sha256
-  ⦃ ⇓ res => ⌜ (primitives.provider.hkdf.sha256.post res).holds ⌝ ⦄
-
 end securedrop_protocol_minimal

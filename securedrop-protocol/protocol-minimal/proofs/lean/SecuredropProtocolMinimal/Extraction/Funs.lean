@@ -29,6 +29,163 @@ noncomputable section
 
 namespace securedrop_protocol_minimal
 
+/-- Trait implementation: [anyhow::error::{impl core::fmt::Debug for anyhow::Error}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.104/src/error.rs', lines 707:0-707:20
+    Name pattern: [core::fmt::Debug<anyhow::Error>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<anyhow::Error>"]
+def anyhow.Error.Insts.CoreFmtDebug : core.fmt.Debug anyhow.Error := {
+  fmt := anyhow.Error.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [hpke_rs_crypto::error::{impl core::fmt::Debug for hpke_rs_crypto::error::Error}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/error.rs', lines 9:9-9:14
+    Name pattern: [core::fmt::Debug<hpke_rs_crypto::error::Error>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<hpke_rs_crypto::error::Error>"]
+def hpke_rs_crypto.error.Error.Insts.CoreFmtDebug : core.fmt.Debug
+  hpke_rs_crypto.error.Error := {
+  fmt := hpke_rs_crypto.error.Error.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [hpke_rs_crypto::error::{impl core::fmt::Display for hpke_rs_crypto::error::Error}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/error.rs', lines 54:0-54:22
+    Name pattern: [core::fmt::Display<hpke_rs_crypto::error::Error>] -/
+@[reducible, rust_trait_impl
+  "core::fmt::Display<hpke_rs_crypto::error::Error>"]
+def hpke_rs_crypto.error.Error.Insts.CoreFmtDisplay : core.fmt.Display
+  hpke_rs_crypto.error.Error := {
+  fmt := hpke_rs_crypto.error.Error.Insts.CoreFmtDisplay.fmt
+}
+
+/-- Trait implementation: [hpke_rs_crypto::error::{impl core::error::Error for hpke_rs_crypto::error::Error}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-crypto-0.8.0/src/error.rs', lines 52:0-52:33
+    Name pattern: [core::error::Error<hpke_rs_crypto::error::Error>] -/
+@[reducible, rust_trait_impl
+  "core::error::Error<hpke_rs_crypto::error::Error>"]
+def hpke_rs_crypto.error.Error.Insts.CoreErrorError : core.error.Error
+  hpke_rs_crypto.error.Error := {
+  fmtDebugInst := hpke_rs_crypto.error.Error.Insts.CoreFmtDebug
+  fmtDisplayInst := hpke_rs_crypto.error.Error.Insts.CoreFmtDisplay
+}
+
+/-- Trait implementation: [hpke_rs_libcrux::{impl core::fmt::Debug for hpke_rs_libcrux::HpkeLibcrux<R>}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 53:0-53:43
+    Name pattern: [core::fmt::Debug<hpke_rs_libcrux::HpkeLibcrux<@R>>] -/
+@[reducible, rust_trait_impl
+  "core::fmt::Debug<hpke_rs_libcrux::HpkeLibcrux<@R>>"]
+def hpke_rs_libcrux.HpkeLibcrux.Insts.CoreFmtDebug (R : Type _) :
+  core.fmt.Debug (hpke_rs_libcrux.HpkeLibcrux R) := {
+  fmt := hpke_rs_libcrux.HpkeLibcrux.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [hpke_rs_libcrux::{impl rand_core::TryRng<hpke_rs_crypto::error::Error> for hpke_rs_libcrux::HpkeLibcruxPrng}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 135:0-135:31
+    Name pattern: [rand_core::TryRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>] -/
+@[reducible, rust_trait_impl
+  "rand_core::TryRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>"]
+def hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryRngError :
+  rand_core.TryRng hpke_rs_libcrux.HpkeLibcruxPrng hpke_rs_crypto.error.Error
+  := {
+  coreerrorErrorInst := hpke_rs_crypto.error.Error.Insts.CoreErrorError
+  try_next_u32 :=
+    hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryRngError.try_next_u32
+  try_next_u64 :=
+    hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryRngError.try_next_u64
+  try_fill_bytes :=
+    hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryRngError.try_fill_bytes
+}
+
+/-- Trait implementation: [hpke_rs_libcrux::{impl rand_core::TryCryptoRng<hpke_rs_crypto::error::Error> for hpke_rs_libcrux::HpkeLibcruxPrng}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 167:0-167:37
+    Name pattern: [rand_core::TryCryptoRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>] -/
+@[reducible, rust_trait_impl
+  "rand_core::TryCryptoRng<hpke_rs_libcrux::HpkeLibcruxPrng, hpke_rs_crypto::error::Error>"]
+def hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryCryptoRngError :
+  rand_core.TryCryptoRng hpke_rs_libcrux.HpkeLibcruxPrng
+  hpke_rs_crypto.error.Error := {
+  TryRngInst := hpke_rs_libcrux.HpkeLibcruxPrng.Insts.Rand_coreTryRngError
+}
+
+/-- Trait implementation: [hpke_rs_libcrux::{impl hpke_rs_crypto::HpkeCrypto<R, Clause0_Clause0_Error> for hpke_rs_libcrux::HpkeLibcrux<R>}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hpke-rs-libcrux-0.8.0/src/lib.rs', lines 169:0-169:61
+    Name pattern: [hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>] -/
+@[reducible, rust_trait_impl
+  "hpke_rs_crypto::HpkeCrypto<hpke_rs_libcrux::HpkeLibcrux<@R>, @R, @Clause0_Clause0_Error>"]
+def hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto {R : Type _}
+  {Clause0_Clause0_Error : Type _} (rand_coreTryCryptoRngInst1 :
+  rand_core.TryCryptoRng R Clause0_Clause0_Error) : hpke_rs_crypto.HpkeCrypto
+  (hpke_rs_libcrux.HpkeLibcrux R) R Clause0_Clause0_Error := {
+  corefmtDebugInst := hpke_rs_libcrux.HpkeLibcrux.Insts.CoreFmtDebug R
+  rand_coreTryCryptoRngInst := rand_coreTryCryptoRngInst1
+  «name» := hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.name
+    rand_coreTryCryptoRngInst1
+  supports_kdf :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.supports_kdf
+    rand_coreTryCryptoRngInst1
+  supports_kem :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.supports_kem
+    rand_coreTryCryptoRngInst1
+  supports_aead :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.supports_aead
+    rand_coreTryCryptoRngInst1
+  kdf_extract :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kdf_extract
+    rand_coreTryCryptoRngInst1
+  kdf_expand :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kdf_expand
+    rand_coreTryCryptoRngInst1
+  kdf_derive :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kdf_derive
+    rand_coreTryCryptoRngInst1
+  dh := hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.dh
+    rand_coreTryCryptoRngInst1
+  secret_to_public :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.secret_to_public
+    rand_coreTryCryptoRngInst1
+  kem_key_gen :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_key_gen
+    rand_coreTryCryptoRngInst1
+  kem_key_gen_derand :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_key_gen_derand
+    rand_coreTryCryptoRngInst1
+  kem_encaps :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_encaps
+    rand_coreTryCryptoRngInst1
+  kem_encaps_derand :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_encaps_derand
+    rand_coreTryCryptoRngInst1
+  kem_decaps :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.kem_decaps
+    rand_coreTryCryptoRngInst1
+  dh_validate_sk :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.dh_validate_sk
+    rand_coreTryCryptoRngInst1
+  aead_seal :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.aead_seal
+    rand_coreTryCryptoRngInst1
+  aead_open :=
+    hpke_rs_libcrux.HpkeLibcrux.Insts.Hpke_rs_cryptoHpkeCrypto.aead_open
+    rand_coreTryCryptoRngInst1
+}
+
+/-- Trait implementation: [libcrux_chacha20poly1305::{impl core::fmt::Debug for libcrux_chacha20poly1305::AeadError}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-chacha20poly1305-0.0.10/src/lib.rs', lines 111:9-111:14
+    Name pattern: [core::fmt::Debug<libcrux_chacha20poly1305::AeadError>] -/
+@[reducible, rust_trait_impl
+  "core::fmt::Debug<libcrux_chacha20poly1305::AeadError>"]
+def libcrux_chacha20poly1305.AeadError.Insts.CoreFmtDebug : core.fmt.Debug
+  libcrux_chacha20poly1305.AeadError := {
+  fmt := libcrux_chacha20poly1305.AeadError.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [libcrux_kem::{impl core::fmt::Debug for libcrux_kem::Error}]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-kem-0.0.10/src/kem.rs', lines 116:9-116:14
+    Name pattern: [core::fmt::Debug<libcrux_kem::Error>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<libcrux_kem::Error>"]
+def libcrux_kem.Error.Insts.CoreFmtDebug : core.fmt.Debug libcrux_kem.Error
+  := {
+  fmt := libcrux_kem.Error.Insts.CoreFmtDebug.fmt
+}
+
 /-- [securedrop_protocol_minimal::schemes::metadata::encrypt::{impl core::ops::function::FnOnce<(hpke_rs_crypto::error::Error,), anyhow::Error> for securedrop_protocol_minimal::schemes::metadata::encrypt::{closure}<R, Clause1_Clause1_Clause0_Error>}::call_once]:
     Source: 'protocol-minimal/src/schemes/metadata.rs', lines 242:17-242:79 -/
 def
@@ -3124,7 +3281,7 @@ def primitives.provider.chacha20poly1305.TAG_LEN : RustM Std.Usize :=
   libcrux_chacha20poly1305.TAG_LEN
 
 /-- Trait implementation: [securedrop_protocol_minimal::primitives::provider::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::provider::NoRngError}]
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 294:9-294:14 -/
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 297:9-297:14 -/
 @[reducible]
 def primitives.provider.NoRngError.Insts.CoreFmtDebug : core.fmt.Debug
   primitives.provider.NoRngError := {
