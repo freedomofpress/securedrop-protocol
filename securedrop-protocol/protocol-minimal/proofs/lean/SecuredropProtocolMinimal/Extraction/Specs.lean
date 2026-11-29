@@ -64,4 +64,24 @@ def schemes.pad.pad_message.spec (message : Slice Std.U8) : Prop :=
   schemes.pad.pad_message message
   ⦃ ⇓ res => ⌜ True ⌝ ⦄
 
+
+/-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataCiphertext}::len::post]:
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 95:16-95:35 -/
+@[reducible]
+def schemes.metadata.MetadataCiphertext.len.post
+  (self_ : schemes.metadata.MetadataCiphertext) (len : Std.Usize) :
+  RustM Bool
+  := do
+  let i ←
+    primitives.xwing.LEN_XWING_SHAREDSECRET_ENCAPS +
+      schemes.metadata.LEN_METADATA_CIPHERTEXT
+  ok (len = i)
+
+def schemes.metadata.MetadataCiphertext.len.spec
+  (self : schemes.metadata.MetadataCiphertext) : Prop :=
+  ⦃ ⌜ True ⌝ ⦄
+  schemes.metadata.MetadataCiphertext.len self
+  ⦃ ⇓ res =>
+  ⌜ (schemes.metadata.MetadataCiphertext.len.post self res).holds ⌝ ⦄
+
 end securedrop_protocol_minimal

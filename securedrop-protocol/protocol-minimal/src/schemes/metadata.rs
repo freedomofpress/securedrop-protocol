@@ -92,8 +92,10 @@ pub struct MetadataCiphertext {
     pub(crate) cp: [u8; LEN_METADATA_CIPHERTEXT],
 }
 
+#[cfg_attr(hax, hax_lib::attributes)]
 impl MetadataCiphertext {
     /// Total byte length of the ciphertext: encapsulation `c` + AEAD ciphertext `c'`.
+    #[cfg_attr(hax, hax_lib::ensures(|len| len == LEN_XWING_SHAREDSECRET_ENCAPS + LEN_METADATA_CIPHERTEXT))]
     pub fn len(&self) -> usize {
         self.c.len() + self.cp.len()
     }

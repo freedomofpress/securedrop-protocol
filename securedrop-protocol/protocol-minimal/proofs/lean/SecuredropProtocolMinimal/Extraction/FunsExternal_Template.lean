@@ -631,7 +631,7 @@ axiom client.plaintext.Plaintext.Insts.CoreFmtDebug.fmt
     (core.fmt.Formatter → core.fmt.Formatter))
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataPublicKey}::from_bytes]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 195:4-204:5
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 197:4-206:5
     Visibility: public -/
 axiom schemes.metadata.MetadataPublicKey.from_bytes
   :
@@ -876,22 +876,22 @@ axiom primitives.provider.chacha20poly1305.decrypt
 axiom primitives.provider.sha2.SHA512_LEN : RustM Std.Usize
 
 /-- [securedrop_protocol_minimal::primitives::provider::hkdf::sha256]:
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 263:4-270:5 -/
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 264:4-271:5 -/
 axiom primitives.provider.hkdf.sha256
   :
   Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → RustM
     ((core.result.Result Unit libcrux_hkdf.ExpandError) × (Slice Std.U8))
 
 /-- [securedrop_protocol_minimal::primitives::provider::constants::LEN_MESSAGE_ID]
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 287:4-287:48 -/
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 288:4-288:48 -/
 axiom primitives.provider.constants.LEN_MESSAGE_ID : RustM Std.Usize
 
 /-- [securedrop_protocol_minimal::primitives::provider::constants::LEN_KMID]
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 290:4-291:80 -/
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 291:4-292:80 -/
 axiom primitives.provider.constants.LEN_KMID : RustM Std.Usize
 
 /-- [securedrop_protocol_minimal::primitives::provider::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::provider::NoRngError}::fmt]:
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 297:9-297:14
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 298:9-298:14
     Visibility: public -/
 axiom primitives.provider.NoRngError.Insts.CoreFmtDebug.fmt
   :
@@ -982,7 +982,7 @@ axiom schemes.metadata.MetadataCiphertext.Insts.CoreFmtDebug.fmt
     (core.fmt.Formatter → core.fmt.Formatter))
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataCiphertext}::from_bytes]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 114:4-131:5
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 116:4-133:5
     Visibility: public -/
 axiom schemes.metadata.MetadataCiphertext.from_bytes
   :
@@ -990,7 +990,7 @@ axiom schemes.metadata.MetadataCiphertext.from_bytes
     schemes.metadata.MetadataCiphertext anyhow.Error)
 
 /-- [securedrop_protocol_minimal::schemes::metadata::decrypt]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 280:0-296:1
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 282:0-298:1
     Visibility: public -/
 axiom schemes.metadata.decrypt
   :

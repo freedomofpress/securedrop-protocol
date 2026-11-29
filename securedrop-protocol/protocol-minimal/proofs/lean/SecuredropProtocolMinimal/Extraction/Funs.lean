@@ -187,7 +187,7 @@ def libcrux_kem.Error.Insts.CoreFmtDebug : core.fmt.Debug libcrux_kem.Error
 }
 
 /-- [securedrop_protocol_minimal::schemes::metadata::encrypt::{impl core::ops::function::FnOnce<(hpke_rs_crypto::error::Error,), anyhow::Error> for securedrop_protocol_minimal::schemes::metadata::encrypt::{closure}<R, Clause1_Clause1_Clause0_Error>}::call_once]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 242:17-242:79 -/
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 244:17-244:79 -/
 def
   schemes.metadata.encrypt.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   {R : Type _} {Clause1_Clause1_Clause0_Error : Type _} (rand_coreRngCoreInst :
@@ -214,7 +214,7 @@ def
     alloc.string.String.Insts.CoreFmtDebug s1
 
 /-- Trait implementation: [securedrop_protocol_minimal::schemes::metadata::encrypt::{impl core::ops::function::FnOnce<(hpke_rs_crypto::error::Error,), anyhow::Error> for securedrop_protocol_minimal::schemes::metadata::encrypt::{closure}<R, Clause1_Clause1_Clause0_Error>}]
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 242:17-242:79 -/
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 244:17-244:79 -/
 @[reducible]
 def schemes.metadata.encrypt.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError
   {R : Type _} {Clause1_Clause1_Clause0_Error : Type _} (rand_coreRngCoreInst :
@@ -288,7 +288,7 @@ def primitives.xwing.XWingPublicKey.Insts.CoreCloneClone.clone
   ok a
 
 /-- [securedrop_protocol_minimal::schemes::metadata::encrypt]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 234:0-273:1 -/
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 236:0-275:1 -/
 def schemes.metadata.encrypt
   {R : Type _} {Clause1_Clause1_Clause0_Error : Type _} (rand_coreRngCoreInst :
   rand_core.RngCore R) (rand_coreCryptoRngInst : rand_core.CryptoRng R
@@ -452,7 +452,7 @@ def primitives.xwing.XWingPublicKey.as_bytes
   ok self
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataPublicKey}::as_bytes]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 186:4-188:5
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 188:4-190:5
     Visibility: public -/
 def schemes.metadata.MetadataPublicKey.as_bytes
   (self : schemes.metadata.MetadataPublicKey) : RustM (Slice Std.U8) := do
@@ -592,7 +592,7 @@ def primitives.xwing.XWingPublicKey.LEN : Std.Usize :=
   primitives.xwing.XWING_PUBLIC_KEY_LEN
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataPublicKey}::LEN]
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 183:4-183:47
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 185:4-185:47
     Visibility: public -/
 @[global_simps, irreducible]
 def schemes.metadata.MetadataPublicKey.LEN : Std.Usize :=
@@ -1588,7 +1588,7 @@ def primitives.xwing.generate_xwing_keypair
     ok (r2, rng1)
 
 /-- [securedrop_protocol_minimal::schemes::metadata::keygen]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 155:0-161:1
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 157:0-163:1
     Visibility: public -/
 def schemes.metadata.keygen
   {R : Type _} {Clause1_Clause1_Clause0_Error : Type _} (rand_coreRngCoreInst :
@@ -3281,7 +3281,7 @@ def primitives.provider.chacha20poly1305.TAG_LEN : RustM Std.Usize :=
   libcrux_chacha20poly1305.TAG_LEN
 
 /-- Trait implementation: [securedrop_protocol_minimal::primitives::provider::{impl core::fmt::Debug for securedrop_protocol_minimal::primitives::provider::NoRngError}]
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 297:9-297:14 -/
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 298:9-298:14 -/
 @[reducible]
 def primitives.provider.NoRngError.Insts.CoreFmtDebug : core.fmt.Debug
   primitives.provider.NoRngError := {
@@ -4114,7 +4114,7 @@ impl_def schemes.metadata.MetadataCiphertext.Insts.CoreCloneClone :
 }
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataCiphertext}::len]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 97:4-99:5
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 99:4-101:5
     Visibility: public -/
 def schemes.metadata.MetadataCiphertext.len
   (self : schemes.metadata.MetadataCiphertext) : RustM Std.Usize := do
@@ -4125,7 +4125,7 @@ def schemes.metadata.MetadataCiphertext.len
   i + i1
 
 /-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataCiphertext}::as_bytes]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 102:4-107:5
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 104:4-109:5
     Visibility: public -/
 def schemes.metadata.MetadataCiphertext.as_bytes
   (self : schemes.metadata.MetadataCiphertext) :
@@ -4140,7 +4140,7 @@ def schemes.metadata.MetadataCiphertext.as_bytes
   alloc.vec.Vec.extend_from_slice core.U8.Insts.CoreCloneClone out1 s1
 
 /-- [securedrop_protocol_minimal::schemes::metadata::deterministic_keygen]:
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 171:0-180:1 -/
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 173:0-182:1 -/
 def schemes.metadata.deterministic_keygen
   (randomness : Array Std.U8 32#usize) :
   RustM (core.result.Result schemes.metadata.MetadataKeyPair anyhow.Error)

@@ -41,4 +41,10 @@ theorem schemes.pad.pad_message.spec.proof (message : Slice Std.U8) :
   schemes.pad.pad_message.spec message
   := by sorry
 
+@[spec]
+theorem schemes.metadata.MetadataCiphertext.len.spec.proof
+  (self : schemes.metadata.MetadataCiphertext) :
+  schemes.metadata.MetadataCiphertext.len.spec self
+  := by sorry
+
 end securedrop_protocol_minimal

@@ -645,7 +645,7 @@ structure traits.UserPublic (Self : Type _) where
   message_enc_pk : Self → RustM schemes.message.MessagePublicKey
 
 /-- [securedrop_protocol_minimal::schemes::metadata::encrypt::{closure}]
-    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 242:17-242:79 -/
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 244:17-244:79 -/
 @[reducible]
 def schemes.metadata.encrypt.closure (R : Type _)
   (Clause1_Clause1_Clause0_Error : Type _) :=
@@ -884,13 +884,13 @@ def primitives.dh_akem.deterministic_keygen.closure := Unit
 def primitives.mlkem.deterministic_keygen.closure := Unit
 
 /-- [securedrop_protocol_minimal::primitives::provider::NoRng]
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 295:0-295:17
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 296:0-296:17
     Visibility: public -/
 @[reducible]
 def primitives.provider.NoRng := Unit
 
 /-- [securedrop_protocol_minimal::primitives::provider::NoRngError]
-    Source: 'protocol-minimal/src/primitives/provider.rs', lines 298:0-298:22
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 299:0-299:22
     Visibility: public -/
 @[reducible]
 def primitives.provider.NoRngError := Unit
