@@ -100,15 +100,25 @@ impl PaddedPlaintext {
     /// Returns a well-formed Plaintext or error if the length prefix is invalid or any padding bits are non-zero.
     pub fn unpad(self) -> Result<Plaintext, Error> {
         // All constructors guarantee a PaddedPlaintext has length LEN
+        #[cfg(not(hax))]
+        {
+            debug_assert!(
+                self.0.len() == Self::LEN,
+                "PaddedPlaintext has invalid length"
+            );
+        }
         // Read the first 4 bytes as the length of the content.
-        let (len_bytes, payload) = self.0.split_at_checked(Self::PREFIX_LEN).unwrap();
-        let len = u32::from_be_bytes(len_bytes.try_into().unwrap()) as usize;
-        if len > Self::MAX_CONTENT_LEN {
+        let (&len_bytes, payload) = self.0.split_first_chunk::<{ Self::PREFIX_LEN }>().expect("prefix split should not fail as PaddedPlaintext is guaranteed to have length padded bytes");
+
+        let len = u32::from_be_bytes(len_bytes) as usize;
+        if len > Self::MAX_CONTENT_LEN || len > payload.len() {
             return Err(anyhow::anyhow!("Content too large to unpad"));
         }
 
         // Check that the padding is all zeros after the content.
-        let (content, padding) = payload.split_at_checked(len).unwrap();
+        let (content, padding) = payload.split_at_checked(len).expect(
+            "content splitting should not fail as the split value was checked to be in range",
+        );
         for &byte in padding {
             if byte != 0 {
                 return Err(anyhow::anyhow!("Invalid zero padding"));

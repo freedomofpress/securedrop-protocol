@@ -95,7 +95,7 @@ where
         rng,
         keypair_s,
         pk_r,
-        &plaintext.as_bytes(),
+        plaintext.as_bytes(),
         NR_ID,
         pk_r_fetch,
     )

@@ -239,33 +239,19 @@ let impl_PaddedPlaintext__from_bytes (bytes: Alloc.Vec.t_Vec u8 Alloc.Alloc.t_Gl
 /// Returns a well-formed Plaintext or error if the length prefix is invalid or any padding bits are non-zero.
 let impl_PaddedPlaintext__unpad (self: t_PaddedPlaintext)
     : Core_models.Result.t_Result t_Plaintext Anyhow.t_Error =
-  let (len_bytes: t_Slice u8), (payload: t_Slice u8) =
-    Core_models.Option.impl__unwrap #(t_Slice u8 & t_Slice u8)
-      (Core_models.Slice.impl__split_at_checked #u8
+  let (len_bytes: t_Array u8 (mk_usize 4)), (payload: t_Slice u8) =
+    Core_models.Option.impl__expect #(t_Array u8 (mk_usize 4) & t_Slice u8)
+      (Core_models.Slice.impl__split_first_chunk #u8
+          (mk_usize 4)
           (Alloc.Vec.impl_1__as_slice self._0 <: t_Slice u8)
-          impl_PaddedPlaintext__PREFIX_LEN
         <:
-        Core_models.Option.t_Option (t_Slice u8 & t_Slice u8))
+        Core_models.Option.t_Option (t_Array u8 (mk_usize 4) & t_Slice u8))
+      "prefix split should not fail as PaddedPlaintext is guaranteed to have length padded bytes"
   in
-  let len:usize =
-    cast (Core_models.Num.impl_u32__from_be_bytes (Core_models.Result.impl__unwrap #(t_Array u8
-                  (mk_usize 4))
-              #Core_models.Array.t_TryFromSliceError
-              (Core_models.Convert.f_try_into #(t_Slice u8)
-                  #(t_Array u8 (mk_usize 4))
-                  #FStar.Tactics.Typeclasses.solve
-                  len_bytes
-                <:
-                Core_models.Result.t_Result (t_Array u8 (mk_usize 4))
-                  Core_models.Array.t_TryFromSliceError)
-            <:
-            t_Array u8 (mk_usize 4))
-        <:
-        u32)
-    <:
-    usize
-  in
-  if len >. impl_PaddedPlaintext__MAX_CONTENT_LEN
+  let len:usize = cast (Core_models.Num.impl_u32__from_be_bytes len_bytes <: u32) <: usize in
+  if
+    len >. impl_PaddedPlaintext__MAX_CONTENT_LEN ||
+    len >. (Core_models.Slice.impl__len #u8 payload <: usize)
   then
     let error:Anyhow.t_Error =
       Anyhow.__private.format_err (Core_models.Fmt.Rt.impl_1__new_const (mk_usize 1)
@@ -280,10 +266,11 @@ let impl_PaddedPlaintext__unpad (self: t_PaddedPlaintext)
     Core_models.Result.t_Result t_Plaintext Anyhow.t_Error
   else
     let (content: t_Slice u8), (padding: t_Slice u8) =
-      Core_models.Option.impl__unwrap #(t_Slice u8 & t_Slice u8)
+      Core_models.Option.impl__expect #(t_Slice u8 & t_Slice u8)
         (Core_models.Slice.impl__split_at_checked #u8 payload len
           <:
           Core_models.Option.t_Option (t_Slice u8 & t_Slice u8))
+        "content splitting should not fail as the split value was checked to be in range"
     in
     match
       Rust_primitives.Hax.Folds.fold_return (Core_models.Iter.Traits.Collect.f_into_iter #(t_Slice
