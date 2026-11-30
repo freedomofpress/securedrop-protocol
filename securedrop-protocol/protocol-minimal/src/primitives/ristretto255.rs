@@ -27,6 +27,7 @@ pub struct DHPublicKey(Point);
 /// This can be instantiated only by validating decode or by wide reduction, so
 /// it is always canonical.
 #[derive(Debug, Clone)]
+#[cfg_attr(not(hax), derive(zeroize::Zeroize, zeroize::ZeroizeOnDrop))]
 pub struct DHPrivateKey(Scalar);
 
 impl DHPublicKey {
@@ -157,6 +158,18 @@ mod tests {
     use proptest::prelude::*;
     use rand_chacha::ChaCha20Rng;
     use rand_core::SeedableRng;
+
+    #[test]
+    fn test_dh_private_key_zeroize() {
+        use zeroize::{Zeroize, ZeroizeOnDrop};
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+
+        assert_zeroize_on_drop::<DHPrivateKey>();
+        let mut secret = deterministic_dh_keygen([0xa5; DH_SEED_LEN]).0;
+        assert_ne!(secret.to_bytes(), [0u8; DH_PRIVATE_KEY_LEN]);
+        secret.zeroize();
+        assert_eq!(secret.to_bytes(), [0u8; DH_PRIVATE_KEY_LEN]);
+    }
 
     fn get_rng() -> ChaCha20Rng {
         let mut seed = [0u8; 32];
