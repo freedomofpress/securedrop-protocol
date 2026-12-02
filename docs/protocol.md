@@ -49,6 +49,7 @@ consideration.
   - [Message formats]
 - [Config]
 - [Known limitations]
+- [Status of post-quantum readiness]
 - [Glossary] <!-- don't list subsections for glossary terms -->
 - [Appendix]
   - [Building blocks: formal definitions]
@@ -900,6 +901,27 @@ The value for `SKEW_c` is larger than the server's $`SKEW_{NR}`$ to handle sourc
 - The protocol is not designed for scalability. There is a maximum number of messages that can be held by the server, constrained by the number of per-request challenges that the server can reasonably perform during message-fetching without unacceptable latency for users, particularly over Tor. See benchmarks for more information.
 - The use of HPKE's implicit authentication for message sending means that the protocol is vulnerable to [key compromise impersonation][RFC 9180 §9.1.1].
 - The protocol currently offers quantum-resistant message encryption, but not quantum-resistant message authentication or message-fetching.
+  See [status of post-quantum readiness].
+
+## Status of post-quantum readiness
+
+This table summarizes, for each component of the protocol, which security
+properties hold against an adversary with a cryptographically-relevant quantum
+computer. For the formal analysis, see the "PQ" column of Table 1 in
+[Berra et al. (2026)][berra-2026-table-1], which assumes that no cryptographic
+keys are revealed.
+
+| Component           | Property                                 | Status                                                           | Mechanism in this specification                                                                                                                                                                                                                   | Path forward                                                                                                                                                                                                                                                                                                                                        |
+| ------------------- | ---------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Message ciphertext  | Confidentiality                          | Hybrid PQ/T                                                      | [SD-APKE] mixes an ML-KEM-768 shared secret into the HPKE key schedule as the `psk`, alongside DHKEM(X25519) ([message ciphertext]).                                                                                                              | Done.                                                                                                                                                                                                                                                                                                                                               |
+| Message ciphertext  | Sender authentication                    | Classical only                                                   | [SD-APKE] authenticates the sender implicitly with DH-AKEM over X25519; the ML-KEM part of $pk_S^{APKE}$ is not authenticated by it ([HPKE `info` parameter][hpke info parameter]). See also key compromise impersonation in [known limitations]. | Open research question. The full $pk_S^{APKE}$ is already bound in `info` to ease a drop-in replacement once a suitable PQ-authenticated construction exists.                                                                                                                                                                                       |
+| Message ciphertext  | Receiver authentication                  | Hybrid PQ/T for the key exchange; classical for key distribution | The PQ `psk` provides receiver authentication ([message ciphertext]). Senders learn which keys belong to which journalist only through Ed25519 signatures ([step 5][fetched]).                                                                    | Follows the signing keys.                                                                                                                                                                                                                                                                                                                           |
+| Metadata ciphertext | Confidentiality of the sender's identity | Hybrid PQ/T                                                      | The [SD-PKE] ciphertext that hides the sender's identity from the server uses X-Wing(X25519, ML-KEM-768) ([metadata ciphertext]).                                                                                                                 |                                                                                                                                                                                                                                                                                                                                                     |
+| Message fetching    | Unlinkability (recipient anonymity)      | Classical only                                                   | Fetching keys, delivery hints and challenges use ristretto255 Diffie-Hellman ([step 7][message-fetching]).                                                                                                                                        | A post-quantum primitive with a commutative property like Diffie-Hellman's would work for the delivery hints and challenges used to retrieve message IDs. Private information retrieval (PIR) could provide a post-quantum way to retrieve message IDs, fetch message contents, or both ([Berra et al. (2026), Appendix F][berra-2026-appendix-f]). |
+| Signing keys        | Authentication                           | Classical only                                                   | FPF, newsroom and journalist signing keys are Ed25519 ([key hierarchy]).                                                                                                                                                                          | Not yet specified.                                                                                                                                                                                                                                                                                                                                  |
+
+The source's passphrase-derived master key $mk$ is a 128-bit symmetric secret and
+is not threatened by quantum attack ([step 4]).
 
 ## Glossary
 
@@ -1088,6 +1110,9 @@ insertion order.
 [step 4]: #protocol-step-4-source-key-setup
 [welcome bundle]: #welcome-bundle
 [config]: #config
+[message ciphertext]: #message-ciphertext-sd-apke-ciphertext
+[message delivery hint]: #message-delivery-hint
+[status of post-quantum readiness]: #status-of-post-quantum-readiness
 
 <!-- External links -->
 
@@ -1097,6 +1122,8 @@ insertion order.
 [alwen-2020]: https://eprint.iacr.org/2020/1499
 [alwen-2023]: https://eprint.iacr.org/2023/1480
 [berra-2026]: https://eprint.iacr.org/2026/1484
+[berra-2026-appendix-f]: https://eprint.iacr.org/2026/1484.pdf#page=25
+[berra-2026-table-1]: https://eprint.iacr.org/2026/1484.pdf#page=8
 [BIP39]: https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
 [kem-combiners]: https://datatracker.ietf.org/doc/draft-ounsworth-cfrg-kem-combiners/
 [maier-2025]: https://github.com/lumaier/securedrop-formalanalysis/tree/fd0daf0ce90144e12956032abf1817e18cec48e0
