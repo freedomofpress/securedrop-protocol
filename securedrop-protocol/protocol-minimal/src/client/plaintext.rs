@@ -108,9 +108,10 @@ impl PaddedPlaintext {
             );
         }
         // Read the first 4 bytes as the length of the content.
-        let (&len_bytes, payload) = self.0.split_first_chunk::<{ Self::PREFIX_LEN }>().expect("prefix split should not fail as PaddedPlaintext is guaranteed to have length padded bytes");
+        let (len_bytes, payload) = self.0.split_at_checked(Self::PREFIX_LEN).expect("prefix split should not fail as PaddedPlaintext is guaranteed to have length padded bytes");
 
-        let len = u32::from_be_bytes(len_bytes) as usize;
+        let len = u32::from_be_bytes(len_bytes.try_into().expect("prefix slice must be 4 bytes"))
+            as usize;
         if len > Self::MAX_CONTENT_LEN || len > payload.len() {
             return Err(anyhow::anyhow!("Content too large to unpad"));
         }
