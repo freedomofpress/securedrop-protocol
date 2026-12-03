@@ -131,9 +131,13 @@ To minimize logging, and mix traffic better, it could be reasonable to make all 
 
 ### Revocation
 
-<!-- TODO(#432): handle revocation of epoch-based keys -->
+Revocation is a spicy topic. For short-lived keys, we expect key expiration to be a sufficient measure. The server also stores future short-lived keys up to an epoch determined by the `REPLENISHMENT` window (see [config](./protocol.md#config)). If a journalist's future short-lived keys are compromised (independently of the long-term keys), the server must immediately remove all stored short-lived keys associated with the journalist.
 
-Revocation is a spicy topic. For short-lived keys, we expect key expiration to be a sufficient measure. For long-term keys, it will be necessary to implement the infrastructure to support journalist de-enrollment and newsroom key rotation. For example, FPF could routinely publish a revocation list and host Newsroom revocation lists as well; however, a key design constraint is to ensure that the entire SecureDrop system can be set up autonomously, and can function even without FPF's direct involvement.
+Journalists can monitor server behavior to ensure that the future short-lived keys are properly revoked and only fresh, valid keys are served by observing the `RequestKeys` endpoint. Key transparency can also provide assurance of non-equivocation and freshness.
+
+<!-- TODO(#32): refer to key transparency -->
+
+For long-term keys, it will be necessary to implement the infrastructure to support journalist de-enrollment and newsroom key rotation. For example, FPF could routinely publish a revocation list and host Newsroom revocation lists as well; however, a key design constraint is to ensure that the entire SecureDrop system can be set up autonomously, and can function even without FPF's direct involvement.
 
 A good existing protocol for serving the revocation would be OCSP stapling served back directly by the SecureDrop server, so that clients (both sources and journalists) do not have to perform external requests. Otherwise we could find a way to (ab)use the current internet revocation infrastructure and build on top of that.
 
