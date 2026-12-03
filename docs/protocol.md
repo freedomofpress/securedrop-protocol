@@ -285,7 +285,7 @@ Then:
 | $`(sk_J^{fetch}, pk_J^{fetch}) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]                                |                                                                       |                                                                                                                       |
 | $`\sigma_J \gets^{\$} \text{SIG.Sign}(sk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}))`$ |                                                                       |                                                                                                                       |
 |                                                                                                           | $`\longrightarrow (vk_J^{sig}, \sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ |                                                                                                                       |
-|                                                                                                           |                                                                       | Verify $vk_J^{sig}$ manually, then store for $`(vk_J^{sig}, \texttt{active})`$ $J$                                    |
+|                                                                                                           |                                                                       | Verify $vk_J^{sig}$ manually, then store $`(vk_J^{sig}, \texttt{active})`$ for $J$                                    |
 |                                                                                                           |                                                                       | $`\sigma_{NR}^{J} \gets^{\$} \text{SIG.Sign}(sk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert \texttt{active})`$ |
 |                                                                                                           |                                                                       | $`b \gets \text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J)`$                |
 |                                                                                                           |                                                                       | If $b = 1$: Store $`(\sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ and $\sigma_{NR}^{J}$ for $J$                             |
@@ -336,9 +336,13 @@ For each key bundle $i$:[^11]
 A journalist rotates their long-term keys by re-executing the initial
 [enrollment][step 3.1]. After the newsroom manually verifies the journalist's
 new verification key and the signature over the new long-term keys, the newsroom
-MUST compute a new signature for the fresh key with active status and re-sign the old $vk_J^{sig}$ with the updated status: expired (scheduled rotation) or revoked (lost or compromised).
+MUST compute a new signature for the fresh key with active status and re-sign the old $vk_J^{sig}$ with the updated status. Expired status corresponds to a scheduled change and revoked status for loss or compromise.
 
-On unenrollment, the newsroom MUST re-sign the existing entry with status expired.
+On unenrollment, the newsroom MUST re-sign the existing entry to the corresponding status (expired or revoked).
+
+In case an expired key is revealed to be compromised, the newsroom MUST re-sign the entry to revoked status. The server MUST NOT re-sign expired or revoked keys to an active status or re-sign revoked keys to expired status; this indicates server misbhehavior.
+
+<!-- TODO(#32): KT can detect server misbehavior of disallowed key status changes -->
 
 The server SHOULD remove expired and revoked entries from the roster once the retention window in [roster] passes.
 
@@ -572,12 +576,12 @@ the first sender.
 
 The server answers a sender's key request with:
 
-1. The [welcome bundle], including the [roster], containing long-term journalist information.
+1. The [welcome bundle], including the [roster], is per-session, and the sender MAY cache it.
 2. A valid short-lived [signed key bundle] for each journalist. See [Short-lived key exhaustion](./README.md#short-lived-key-exhaustion).
 
 At time $`t`$, the server MUST only serve bundles whose epoch equals $`Epoch(t)`$. It SHOULD delete expired bundles whose epoch is less than $`Epoch(t)`$. It MAY serve the same bundle to multiple senders during its valid epoch.
 
-A sender MUST verify the welcome bundle before use. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST associate each
+A sender MUST verify the welcome bundle before use. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
 signed key bundle with an _active_ journalist in the roster by $vk_J^{sig}$ and abort if
 any bundle maps to an expired or revoked entry or cannot be associated. The sender MUST validate that the epoch of the bundle is valid at the current time with its own configured allowable client `SKEW_c`. It MUST abort if more than one bundle is associated with the same active journalist `J`, which indicates server misbehavior.
 
@@ -604,13 +608,14 @@ Then at each party's current time `t`:
 |                                                                                                                                                                   |                                 | $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]                   |
 |                                                                                                                                                                   | $`roster, pks \longleftarrow`$  |                                                                                                                                |
 | If $`\sigma_{FPF}^{NR} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort                  |                                 |                                                                                                                                |
-| $`seen \gets \emptyset`$                                                                                                                                          |                                 |                                                                                                                                |
+| $`seen_{roster}, seen_{pks} \gets \emptyset`$                                                                                                                     |                                 |                                                                                                                                |
 | $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:                                                                |                                 |                                                                                                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort                         |                                 |                                                                                                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort                              |                                 |                                                                                                                                |
+| &nbsp;&nbsp;&nbsp;&nbsp;If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$                                |                                 |                                                                                                                                |
 | $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:                                                                    |                                 |                                                                                                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;If $`vk_J^{sig} \notin roster_{active}`$: abort                                                                                           |                                 |                                                                                                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`vk_J^{sig} \in seen`$: abort. Else $`seen \gets seen \cup \{vk_J^{sig}\}`$                                                           |                                 |                                                                                                                                |
+| &nbsp;&nbsp;&nbsp;&nbsp;If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$                                         |                                 |                                                                                                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort |                                 |                                                                                                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;If $`\lnot(Epoch(t - SKEW_c) \le e_{J, i} \le Epoch(t + SKEW_c))`$: abort                                                                 |                                 |                                                                                                                                |
 
