@@ -252,6 +252,18 @@ mod tests {
     }
 
     #[test]
+    fn test_envelope_is_correct_length() {
+        let mut rng = setup_rng();
+        let source = Source::new(&mut rng);
+        let journalist = Journalist::new(&mut rng, 1);
+
+        let padded = PaddedPlaintext::pad(source.build_message(b"hello".to_vec())).unwrap();
+        let env = encrypt(&mut rng, &source, &padded, &journalist.public(0)).unwrap();
+
+        assert_eq!(env.len(), Envelope::LEN);
+    }
+
+    #[test]
     fn test_encrypt_decrypt_sourcesource() {
         // we don't want this, but it should work anyway
         let mut rng = setup_rng();

@@ -89,7 +89,8 @@ impl MetadataKeyPair {
 }
 
 /// SD-PKE ciphertext `(c, c')`: X-Wing encapsulation `c` together with HPKE
-/// ciphertext `c'`.
+/// SD-PKE ciphertext `(c, cp')`: X-Wing encapsulation `c` together with HPKE
+/// ciphertext `cp'`.
 #[derive(Debug, Clone)]
 pub struct MetadataCiphertext {
     /// HPKE encapsulation output (`c` in the spec)
@@ -100,7 +101,7 @@ pub struct MetadataCiphertext {
 
 impl MetadataCiphertext {
     // Fixed length of a metadata ciphertext
-    pub const LEN: usize = LEN_METADATA_CIPHERTEXT;
+    pub const LEN: usize = LEN_XWING_SHAREDSECRET_ENCAPS + LEN_METADATA_CIPHERTEXT;
 
     /// Total byte length of the ciphertext: encapsulation `c` + AEAD ciphertext `c'`.
     pub fn len(&self) -> usize {
@@ -121,12 +122,10 @@ impl MetadataCiphertext {
     ///
     /// Returns an error if the byte slice is the wrong size.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, anyhow::Error> {
-        const TOTAL_LEN: usize = LEN_XWING_SHAREDSECRET_ENCAPS + LEN_METADATA_CIPHERTEXT;
-
-        if bytes.len() != TOTAL_LEN {
+        if bytes.len() != Self::LEN {
             return Err(anyhow::anyhow!(
                 "Invalid MetadataCiphertext length: expected {}, got {}",
-                TOTAL_LEN,
+                Self::LEN,
                 bytes.len()
             ));
         }

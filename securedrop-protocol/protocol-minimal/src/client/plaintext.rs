@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn test_unpad_rejects_wrong_length() {
-        assert!(PaddedPlaintext::from_bytes(vec![0u8, (PaddedPlaintext::LEN - 1) as u8]).is_err());
+        assert!(PaddedPlaintext::from_bytes(vec![0u8; PaddedPlaintext::LEN - 1]).is_err());
     }
 
     #[test]
@@ -278,7 +278,7 @@ mod tests {
 
         // Corrupt the length prefix to be too large
         let too_large_len = (PaddedPlaintext::LEN - 4 + 1) as u32;
-        bytes[0..4].copy_from_slice(&too_large_len.to_le_bytes());
+        bytes[0..4].copy_from_slice(&too_large_len.to_be_bytes());
 
         let from_bytes = PaddedPlaintext::from_bytes(bytes.to_vec()).unwrap();
 
@@ -303,7 +303,7 @@ mod tests {
         let mut bytes = padded.as_bytes().to_vec();
 
         // Set prefix to 2 so that the content is only two bytes
-        bytes[0..4].copy_from_slice(&(2u32).to_le_bytes());
+        bytes[0..4].copy_from_slice(&(2u32).to_be_bytes());
         let from_bytes = PaddedPlaintext::from_bytes(bytes.to_vec()).unwrap();
 
         assert!(from_bytes.unpad().is_err());
