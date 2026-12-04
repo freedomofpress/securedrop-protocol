@@ -259,7 +259,7 @@ pinned.[^2]
 ##### Newsroom key rotation
 
 A newsroom rotates its signing key by re-executing [step 2] with a new keypair.
-FPF manually verifies the new $vk_{NR}^{sig}$ as if it were an initial enrollment and
+FPF MUST manually verify the new $vk_{NR}^{sig}$ as if it were an initial enrollment and
 issues a new $\sigma_{FPF}^{NR}$. The old key does not authenticate the new one,
 so the same procedure applies to scheduled rotation, loss, and compromise.
 
