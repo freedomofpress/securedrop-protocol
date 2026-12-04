@@ -207,7 +207,7 @@ newsrooms, and newsrooms sign journalists.
 | ----------------------------------------------------------------- |
 | $`(sk_{FPF}^{sig}, vk_{FPF}^{sig}) \gets^{\$} \text{SIG.KGen}()`$ |
 
-The server, the journalist client, and the source client SHOULD be built with
+The server, the journalist client, and the source client MUST be built with
 FPF's verification key $vk_{FPF}^{sig}$ pinned.
 
 ##### FPF key rotation
@@ -253,8 +253,7 @@ Then:
 |                                                                 | $`\sigma_{FPF}^{NR} \longleftarrow`$ |                                                                                                           |
 
 The server MUST be deployed with the newsroom's verification key $vk_{NR}^{sig}$
-pinned. The server MAY be deployed with FPF's verification key $vk_{FPF}^{sig}$
-pinned.[^2]
+pinned. The server MUST publish the signature $\sigma_{FPF}^{NR}$.
 
 ##### Newsroom ID
 
@@ -629,7 +628,7 @@ Given:
 |                                | Anyone                                                |
 | ------------------------------ | ----------------------------------------------------- |
 | Pinned in client               | $vk_{FPF}^{sig}$                                      |
-| Published by server            | $vk_{NR}^{sig}$                                       |
+| Published by server            | $vk_{NR}^{sig}$, \sigma_{FPF}^{NR}$                   |
 | Published by server (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
 | Computed by client             | $NR$                                                  |
 | Computed by client (optional)  | $NR_{prev}$                                           |
@@ -665,7 +664,7 @@ On `RequestKeys`, the server:
 
 On receiving $`roster, pks`$, the sender:
 
-1. If $`\sigma_{FPF}^{NR} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
+1. If $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
 2. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end}, \sigma_{FPF}^{rot}) = 0`$: abort
 3. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{Epoch}(t - \text{SKEW}_c) > e_{end}`$: set $`vk_{NR,prev}^{sig} \gets \bot`$
 4. $`seen_{roster}, seen_{pks} \gets \emptyset`$
@@ -1055,6 +1054,7 @@ The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source co
 - The use of HPKE's implicit authentication for message sending means that the protocol is vulnerable to [key compromise impersonation][RFC 9180 §9.1.1].
 - The protocol currently offers quantum-resistant message encryption, but not quantum-resistant message authentication or message-fetching.
 - A malicious server may omit journalist entries from the roster, or replay a journalist's earlier signed roster entry after revocation or unenrollment. Freshness is addressed in [issue #32](https://github.com/freedomofpress/securedrop-protocol/issues/32).
+- The protocol currently describes a deployment of SecureDrop protocol with FPF endorsement. Future work will specify autonomous deployments whose trust starts with the newsroom. See [issue #522](https://github.com/freedomofpress/securedrop-protocol/issues/522)
 
 ## Glossary
 
