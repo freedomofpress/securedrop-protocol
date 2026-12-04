@@ -741,7 +741,9 @@ Challenge encryption protects each message ID using a symmetric key derived from
 
 The server uses the KDF derived key to encrypt the message ID with AEAD, and sets the resulting ciphertext data as `eid_k`.
 
-The server returns a fixed number of challenge pairs with the encryption ID and DH share `(eid_k, Q_k)`. If fewer messages are available, the server generates decoy challenge pairs up to `MAX_MESSAGES` to ensure that the response size does not reveal how many messages are stored on the server. Decoy challenge pairs are computed like real challenge pairs from a random message ID and fake challenge hints so that real and decoys are indistinguishable to clients and take the same time to compute. The fake challenge hints MUST be generated independently using a CSPRNG[^15]. The challenge pairs are sorted lexicographically by their encrypted ID on each request to prevent linkability or detection of the decoy challenges; encrypted IDs are indistinguishable from a uniform distribution since keys are generated with ephemeral shares.
+The server returns a fixed number of challenge pairs with the encryption ID and DH share `(eid_k, Q_k)`. If fewer messages are available, the server generates decoy challenge pairs up to `MAX_MESSAGES` to ensure that the response size does not reveal how many messages are stored on the server. Decoy challenge pairs are computed like real challenge pairs from an all zero message ID and fake challenge hints so that real and decoys are indistinguishable to clients and take the same time to compute. The fake challenge hints MUST be generated independently using a CSPRNG[^15]. The challenge pairs are sorted lexicographically by their encrypted ID on each request to prevent linkability or detection of the decoy challenges; encrypted IDs are indistinguishable from a uniform distribution since keys are generated with ephemeral shares.
+
+##### Fetch and decrypt flow
 
 A receiver knows their own keys, the newsroom's verification key $vk_{NR}^{sig}$, and
 the $roster$ and $pks$ they previously [fetched].
@@ -762,45 +764,63 @@ the $roster$ and $pks$ they previously [fetched].
 
 For some newsroom $NR$:
 
-| Server                                                                                                               |                                                | Receiver                                                                                                                                                |
-| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|                                                                                                                      |                                                | $`fetched \gets \emptyset`$                                                                                                                             |
-|                                                                                                                      | $\longleftarrow$ `RequestMessages`             |                                                                                                                                                         |
-| $`challs \gets \emptyset`$                                                                                           |                                                |                                                                                                                                                         |
-| $`\tilde{x}, \tilde{z} \gets^{\$} \mathbb{Z}_\ell`$                                                                  |                                                |                                                                                                                                                         |
-| $`\tilde{X}, \tilde{Z} \gets (g^{\tilde{x}}, g^{\tilde{z}})`$[^15]                                                   |                                                |                                                                                                                                                         |
-| $`\forall k \in [0, \texttt{MAX\_MESSAGES}]`$[^1]                                                                    |                                                |                                                                                                                                                         |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`C_k = (id_k, C_{S_k}, X_k, Z_k) \in database, (id_k, X_k, Z_k) \gets (id_k, X_k, Z_k)`$ |                                                |                                                                                                                                                         |
-| &nbsp;&nbsp;&nbsp;&nbsp;Otherwise set $`(id_k, X_k, Z_k) \gets (0^{il}, \tilde{X}, \tilde{Z})`$                      |                                                |                                                                                                                                                         |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`r_k \gets^{\$} \mathbb{Z}_\ell`$[^3]                                                       |                                                |                                                                                                                                                         |
-| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$`Q_k \gets X_k^{r_k}`$                                              |                                                |                                                                                                                                                         |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`idk_k \gets \text{KDF}(Z_k^{r_k}, NR)`$                                                    |                                                |                                                                                                                                                         |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`eid_k \gets \text{AEAD.Enc}(idk_k, 0^{nl}, -, id_k)`$ for length $nl$[^14]                 |                                                |                                                                                                                                                         |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`challs \gets challs \cup \{(eid_k, Q_k)\}`$                                                |                                                |                                                                                                                                                         |
-| $`challs \gets sort_{eid_k}(challs)`$                                                                                |                                                |                                                                                                                                                         |
-|                                                                                                                      | $`\longrightarrow challs`$                     |                                                                                                                                                         |
-|                                                                                                                      |                                                | $`cids \gets \emptyset`$                                                                                                                                |
-|                                                                                                                      |                                                | $`\forall k \in [0, \|challs\| - 1]:`$                                                                                                                  |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;$`(eid_k, Q_k) \gets challs[k]`$                                                                                                |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;$`tk_k \gets \text{KDF}(Q_k^{sk_R^{fetch}}, NR)`$                                                                               |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;$`res_k \gets \text{AEAD.Dec}(tk_k, 0^{nl}, -, eid_k)`$ for length $nl$                                                         |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;If $res_k \neq \bot$: $`cids \gets cids \cup \{res_k\}`$                                                                        |
-|                                                                                                                      |                                                | $`tofetch \gets cids \setminus fetched`$                                                                                                                |
-|                                                                                                                      |                                                | If $tofetch \neq \emptyset$: $`cid \gets tofetch[0]`$                                                                                                   |
-|                                                                                                                      | $`cid \longleftarrow`$                         |                                                                                                                                                         |
-|                                                                                                                      | $`\longrightarrow C_{S_k}`$ where $id_k = cid$ |                                                                                                                                                         |
-|                                                                                                                      |                                                | $`(ct^{APKE}, ct^{PKE}) \gets C_{S_k}`$                                                                                                                 |
-|                                                                                                                      |                                                | If journalist, then $\forall i$ key bundles:                                                                                                            |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;$`sk_R^{PKE} \gets sk_{R,i}^{PKE}`$                                                                                             |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;$`sk_R^{APKE} \gets sk_{R,i}^{APKE}`$                                                                                           |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;$`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$                                                             |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;If $pk_S^{APKE} \neq \bot$: break                                                                                               |
-|                                                                                                                      |                                                | $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, NR, pk_R^{fetch})`$ (see note)                                                   |
-|                                                                                                                      |                                                | $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$                                                                                        |
-|                                                                                                                      |                                                | If source:                                                                                                                                              |
-|                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;If $`\nexists (\_, \_, pk_S^{APKE}, s, \_, \_) \in roster`$ with $s \in \{\texttt{active}, \texttt{expired}\}$: discard message |
-|                                                                                                                      |                                                | $`fetched \gets fetched \cup \{cid\}`$                                                                                                                  |
-|                                                                                                                      |                                                | If $`tofetch \setminus \{cid\} \neq \emptyset`$: repeat from `RequestMessages`                                                                          |
+| Server                                                  |                                                | Receiver                                                       |
+| ------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
+|                                                         | $\longleftarrow$ `RequestMessages`             |                                                                |
+| [Build challenges](#server-build-challenges) $`challs`$ |                                                |                                                                |
+|                                                         | $`\longrightarrow challs`$                     |                                                                |
+|                                                         |                                                | [Solve challenges](#receiver-solve-challenges) to select $cid$ |
+|                                                         | $`cid \longleftarrow`$                         |                                                                |
+|                                                         | $`\longrightarrow C_{S_k}`$ where $id_k = cid$ |                                                                |
+|                                                         |                                                | [Decrypt message](#receiver-decrypt-message) $C_{S_k}$         |
+|                                                         |                                                | If undelivered messages remain: repeat from `RequestMessages`  |
+
+###### Server: build challenges
+
+On `RequestMessages`, the server:
+
+1. Samples a fake challenge hint: $`\tilde{x}, \tilde{z} \gets^{\$} \mathbb{Z}_\ell`$ and $`\tilde{X}, \tilde{Z} \gets (g^{\tilde{x}}, g^{\tilde{z}})`$[^15]
+2. Sets $`challs \gets \emptyset`$
+3. $`\forall k \in [0, \texttt{MAX\_MESSAGES} - 1]`$[^1]:
+   1. If $`C_k = (id_k, C_{S_k}, X_k, Z_k, e_{exp_k}) \in database`$, uses the stored $`(id_k, X_k, Z_k)`$. Otherwise sets $`(id_k, X_k, Z_k) \gets (0^{il}, \tilde{X}, \tilde{Z})`$
+   2. $`r_k \gets^{\$} \mathbb{Z}_\ell`$[^3]
+   3. $`Q_k \gets X_k^{r_k}`$
+   4. $`idk_k \gets \text{KDF}(Z_k^{r_k}, NR)`$
+   5. $`eid_k \gets \text{AEAD.Enc}(idk_k, 0^{nl}, -, id_k)`$ for length $nl$[^14]
+   6. $`challs \gets challs \cup \{(eid_k, Q_k)\}`$
+4. $`challs \gets sort_{eid_k}(challs)`$
+5. Sends $challs$ to the receiver
+
+###### Receiver: solve challenges
+
+The receiver initializes $`fetched \gets \emptyset`$ before its first `RequestMessages`. On receiving $challs$, the receiver:
+
+1. Sets $`cids \gets \emptyset`$
+2. $`\forall k \in [0, |challs| - 1]`$:
+   1. $`(eid_k, Q_k) \gets challs[k]`$
+   2. $`tk_k \gets \text{KDF}(Q_k^{sk_R^{fetch}}, NR)`$
+   3. $`res_k \gets \text{AEAD.Dec}(tk_k, 0^{nl}, -, eid_k)`$ for length $nl$
+   4. If $res_k \neq \bot$: $`cids \gets cids \cup \{res_k\}`$
+3. $`tofetch \gets cids \setminus fetched`$
+4. If $`tofetch \neq \emptyset`$: sets $`cid \gets tofetch[0]`$ and sends $cid$ to the server
+
+###### Receiver: decrypt message
+
+On receiving $`C_{S_k}`$, the receiver:
+
+1. $`(ct^{APKE}, ct^{PKE}) \gets C_{S_k}`$
+2. Recovers the sender's SD-APKE public key from the metadata ciphertext:
+   - If source: $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
+   - If journalist, then $\forall i$ key bundles:
+     1. $`sk_R^{PKE} \gets sk_{R,i}^{PKE}`$
+     2. $`sk_R^{APKE} \gets sk_{R,i}^{APKE}`$
+     3. $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
+     4. If $pk_S^{APKE} \neq \bot$: break
+3. $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, NR, pk_R^{fetch})`$ (see note)
+4. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
+5. If source: if $`\nexists (\_, \_, pk_S^{APKE}, s, \_, \_) \in roster`$ with $s \in \{\texttt{active}, \texttt{expired}\}$: discard message
+6. $`fetched \gets fetched \cup \{cid\}`$
+7. If $`tofetch \setminus \{cid\} \neq \emptyset`$: repeat from `RequestMessages`
 
 > [!NOTE]
 > $\text{SD-APKE.AuthDec}()$ reconstructs the `info` parameter used by the sender by concatenating the PQ encapsulated shared secret, decrypted $`pk_S^{APKE}`$, and the receiver's own $`pk_R^{fetch}`$. See [info parameter][hpke info parameter].
