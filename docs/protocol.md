@@ -647,7 +647,7 @@ The PQ `psk` itself provides receiver authentication, but not sender authenticat
 The SD-APKE ciphertext carries a [structured plaintext message][message formats].
 Sources MUST include their long-term fetching and SD-PKE public keys in this plaintext in order to receive replies, since otherwise recipients cannot know all public key material required to reply to them.
 Since recipients always retrieve fresh public keys before responding to a journalist, long-term keys included by journalists inside the structured plaintext message are ignored by recipients during decryption, and journalists MAY therefore include placeholder values, particularly because a journalist does not have a "long-term" SD-PKE key.
-Journalists MUST always produce both the same size SD-APKE ciphertext and same size structured plaintext message as sources.
+Journalists MUST always produce both the same size SD-APKE ciphertext (see [ciphertext](#ciphertext)) and the same size structured plaintext message as sources.
 
 **One-time drop mode extension**: An extension implementation MAY omit the sender's fetching and SD-PKE keys from the plaintext message, offering improved deniability (no possibility for pending ciphertexts) but forgoing the sender's ability to receive replies.
 If this mode is implemented, the structured plaintext message length, or the ciphertext length, MUST NOT be shorter than a plaintext or ciphertext that includes reply keys.
@@ -696,7 +696,7 @@ Then, for some message $m$, and $\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{M
 | &nbsp;&nbsp;&nbsp;&nbsp;$`rcpts \gets rcpts \setminus \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch})\}`$                                                                                                        |                                 |                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;$`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$                                                                                                                         |                                 |                                                |
 | $`\forall (pk_{R,i}^{APKE}, pk_{R,i}^{PKE}, pk_{R,i}^{fetch}) \in rcpts`$:                                                                                                                                             |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`pt \gets pk_S^{fetch} \Vert pk_S^{PKE} \Vert m`$                                                                                                                                             |                                 |                                                |
+| &nbsp;&nbsp;&nbsp;&nbsp;$`pt \gets \text{Pad}(pk_S^{fetch} \Vert pk_S^{PKE} \Vert m)`$                                                                                                                                 |                                 |                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;$`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, pk_{R,i}^{fetch})`$ (see note)                                                                                  |                                 |                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;$`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, pk_S^{APKE}, -, -)`$                                                                                                                        |                                 |                                                |
 | &nbsp;&nbsp;&nbsp;&nbsp;$`C_S \gets (ct^{APKE}, ct^{PKE})`$                                                                                                                                                            |                                 |                                                |
@@ -796,7 +796,7 @@ For some newsroom $NR$:
 |                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;$`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$                                                             |
 |                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;If $pk_S^{APKE} \neq \bot$: break                                                                                               |
 |                                                                                                                      |                                                | $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, NR, pk_R^{fetch})`$ (see note)                                                   |
-|                                                                                                                      |                                                | $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets pt`$                                                                                                      |
+|                                                                                                                      |                                                | $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$                                                                                        |
 |                                                                                                                      |                                                | If source:                                                                                                                                              |
 |                                                                                                                      |                                                | &nbsp;&nbsp;&nbsp;&nbsp;If $`\nexists (\_, \_, pk_S^{APKE}, s, \_, \_) \in roster`$ with $s \in \{\texttt{active}, \texttt{expired}\}$: discard message |
 |                                                                                                                      |                                                | $`fetched \gets fetched \cup \{cid\}`$                                                                                                                  |
@@ -835,13 +835,28 @@ Len: 64 + 32 + 1184 + 1216 + 4 = 2500 bytes
 
 ##### SD-APKE (message) plaintext
 
-<!-- FIXME: protocol versioning?; message padding? https://github.com/freedomofpress/securedrop-protocol/issues/228 -->
+<!-- FIXME: protocol versioning?; https://github.com/freedomofpress/securedrop-protocol/issues/228 -->
 
-`SENDER_FETCH_PUBKEY_BYTES || SENDER_PKE_PUBKEY_BYTES || structured_message_bytes || padding`
+`u32_be(len(content)) || content || 0x00...`
 
-Unpadded len: 32 bytes + 1216 bytes + len(structured_message)
+where `u32_be(len(content))` is the 4-byte unsigned big-endian length prefix. Allowable values range from 1248 to `PLAINTEXT_LEN - 4`, see below and [Encrypted envelope](#encrypted-envelope-message-payload).
 
-= structured message size + 1248; messages will then be padded to a fixed message size before encryption.
+The `content` is structured as
+
+`SENDER_FETCH_PUBKEY_BYTES || SENDER_PKE_PUBKEY_BYTES || structured_message_bytes`
+
+Content len: 32 bytes + 1216 bytes + len(structured_message)
+
+= structured message size + 1248.
+
+With the value of `ENVELOPE_LEN = 100,000  bytes` from [config](#config) and the equality `PLAINTEXT_LEN = ENVELOPE_LEN - 3552` from [Encrypted envelope](#encrypted-envelope-message-payload), the maximum length of the structured message is `(ENVELOPE_LEN - 3552) - 4 - 1248 = 95,196 bytes`.
+
+After successful parsing and decryption of the [SD-APKE ciphertext](#ciphertext), the receipient MUST check that the messages are properly length prefixed and zero-padded:
+
+1. Check that the 4-byte length prefix is in the allowed range.
+2. Calculate the padding offset ($`4 + len(content)`$) and check that all subsequent values are zero.
+
+If either step fails, the recipient MUST discard the plaintext.
 
 ##### SD-PKE (metadata) plaintext
 
@@ -857,9 +872,9 @@ Encrypting the SD-APKE (message) plaintext yields a ciphertext and encapsulated 
 
 `CT_APKE` = `MLKEM768_CT_ENCAPS_SHARED_SECRET || DHAKEM_ENCAPS_SHARED_SECRET || CT_SD_APKE`
 
-Len: 1088 + 32 + ((fixed message size) + AEAD_TAG_LEN) = 1120 + (fixed message size + 16)
+Len: 1088 + 32 + ((SD-APKE_PT_LEN) + AEAD_TAG_LEN) = 1120 + (SD-APKE_PT_LEN + 16)
 
-= fixed message size + 1136
+= SD-APKE_PT_LEN + 1136
 
 Encrypting the SD-PKE (metadata) plaintext also yields a ciphertext and encapsulated shared secret ciphertext:
 
@@ -873,9 +888,11 @@ Len: XWING_SHARED_SECRET_ENCAPS_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD
 
 `encrypted_envelope` = `X || Z || CT_APKE || CT_PKE` = (ephemeral pk || dh(ephemeral pk, receiver fetch pk) || CT_APKE || CT_PKE)
 
-Len: 32 + 32 + (fixed message size + 1136) + 2352
+Len: 32 + 32 + (SD-APKE_PT_LEN + 1136) + 2352
 
-= fixed message size + 3552
+= SD-APKE_PT_LEN + 3552
+
+The length of the encrypted envelope is fixed to a size of `ENVELOPE_LEN` (see [config](#config)). With that value, `SD-APKE` plaintext size is `ENVELOPE_LEN - 3552`.
 
 #### Message storage on server
 
@@ -909,6 +926,7 @@ The following values are part of the protocol configuration:
 | `MAX_MESSAGES`              | `500`                 | server                     | How many potential messages the server sends to each party when they try to fetch messages. This must be more than the messages in the database, otherwise we need to develop a mechanism to group messages adding some bits of metadata.                                                                                                                                                   |
 | `MESSAGE_EXPIRY_MEAN`       | `37 epochs`           | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`          | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
+| `ENVELOPE_LEN`              | `100,000 bytes`       | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
 
 The value for `SKEW_c` is larger than the server's $`SKEW_{NR}`$ to handle source connections via Tor.
 

@@ -129,7 +129,7 @@ let encrypt
           Securedrop_protocol_minimal.Traits.t_UserPublic v_Recipient)
       (rng: v_R)
       (sender: v_Sender)
-      (plaintext: Securedrop_protocol_minimal.Client.Plaintext.t_Plaintext)
+      (plaintext: Securedrop_protocol_minimal.Client.Plaintext.t_PaddedPlaintext)
       (recipient: v_Recipient)
     : (v_R &
       Core_models.Result.t_Result Securedrop_protocol_minimal.Wire.Core.t_Envelope t_EncryptError) =
@@ -157,10 +157,7 @@ let encrypt
       rng
       keypair_s
       pk_r
-      (Alloc.Vec.impl_1__as_slice (Securedrop_protocol_minimal.Client.Plaintext.impl_Plaintext__to_bytes
-              plaintext
-            <:
-            Alloc.Vec.t_Vec u8 Alloc.Alloc.t_Global)
+      (Securedrop_protocol_minimal.Client.Plaintext.impl_PaddedPlaintext__as_bytes plaintext
         <:
         t_Slice u8)
       (Securedrop_protocol_minimal.Keys.Newsroom.v_NR_ID <: t_Slice u8)
@@ -413,10 +410,29 @@ let decrypt_with_sender
                   #Anyhow.t_Error
                   #t_DecryptError
                   #(Anyhow.t_Error -> t_DecryptError)
-                  (Securedrop_protocol_minimal.Client.Plaintext.impl_Plaintext__from_bytes (Alloc.Vec.impl_1__as_slice
+                  (Core_models.Result.impl__and_then #Securedrop_protocol_minimal.Client.Plaintext.t_PaddedPlaintext
+                      #Anyhow.t_Error
+                      #Securedrop_protocol_minimal.Client.Plaintext.t_Plaintext
+                      #(Securedrop_protocol_minimal.Client.Plaintext.t_PaddedPlaintext
+                          -> Core_models.Result.t_Result
+                              Securedrop_protocol_minimal.Client.Plaintext.t_Plaintext
+                              Anyhow.t_Error)
+                      (Securedrop_protocol_minimal.Client.Plaintext.impl_PaddedPlaintext__from_bytes
                           pt
                         <:
-                        t_Slice u8)
+                        Core_models.Result.t_Result
+                          Securedrop_protocol_minimal.Client.Plaintext.t_PaddedPlaintext
+                          Anyhow.t_Error)
+                      (fun padded ->
+                          let padded:Securedrop_protocol_minimal.Client.Plaintext.t_PaddedPlaintext
+                          =
+                            padded
+                          in
+                          Securedrop_protocol_minimal.Client.Plaintext.impl_PaddedPlaintext__unpad padded
+
+                          <:
+                          Core_models.Result.t_Result
+                            Securedrop_protocol_minimal.Client.Plaintext.t_Plaintext Anyhow.t_Error)
                     <:
                     Core_models.Result.t_Result
                       Securedrop_protocol_minimal.Client.Plaintext.t_Plaintext Anyhow.t_Error)

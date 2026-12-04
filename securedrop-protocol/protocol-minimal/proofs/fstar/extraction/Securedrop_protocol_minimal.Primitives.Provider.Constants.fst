@@ -9,6 +9,9 @@ val v_LEN_MESSAGE_ID': usize
 unfold
 let v_LEN_MESSAGE_ID = v_LEN_MESSAGE_ID'
 
+let v_LEN_AEAD_TAG: usize =
+  Securedrop_protocol_minimal.Primitives.Provider.Chacha20poly1305.v_TAG_LEN
+
 assume
 val v_LEN_KMID': usize
 
