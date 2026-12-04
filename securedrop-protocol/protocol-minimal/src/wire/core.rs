@@ -139,6 +139,12 @@ impl Envelope {
         + MetadataCiphertext::LEN  // CT_PKE
         + 2 * DHPublicKey::LEN; // X, Z
 
+    /// True byte length of `Envelope` for test purposes
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        2 * DHPublicKey::LEN + self.ct_apke.len() + self.ct_pke.len()
+    }
+
     pub fn cmessage_len(&self) -> usize {
         self.ct_apke.len()
     }
