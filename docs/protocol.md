@@ -256,6 +256,18 @@ The server MUST be deployed with the newsroom's verification key $vk_{NR}^{sig}$
 pinned. The server MAY be deployed with FPF's verification key $vk_{FPF}^{sig}$
 pinned.[^2]
 
+##### Newsroom key rotation
+
+A newsroom rotates its signing key by re-executing [step 2] with a new keypair.
+FPF MUST manually verify the new $vk_{NR}^{sig}$ as if it were an initial enrollment and
+issues a new $\sigma_{FPF}^{NR}$. The old key does not authenticate the new one,
+so the same procedure applies to scheduled rotation, loss, and compromise.
+
+The newsroom MUST re-sign every [roster] entry under the new key, preserving
+each entry's status. The server MUST replace $vk_{NR}^{sig}$,
+$\sigma_{FPF}^{NR}$, and every $\sigma_{NR}^{J}$ in a single update, such that
+each [welcome bundle] verifies under exactly one newsroom key. The newsroom MUST destroy any remaining copies of the previous signing key. Journalist keys and their short-lived bundles are unchanged.
+
 #### Protocol Step 3: Journalist setup
 
 ##### 3.1. Journalist initial key setup
@@ -935,7 +947,8 @@ The value for `SKEW_c` is larger than the server's $`SKEW_{NR}`$ to handle sourc
 ## Known limitations
 
 - The protocol does not currently include a specification for transferring attachments.
-- The protocol does not currently include a specification for rotation of the newsroom key. The relationship between the newsroom key and the server URL is not yet specified.
+- The signature $\sigma_{FPF}^{NR}$ over a rotated-out key does not expire and cannot be revoked, so rotation does not by itself prevent the holder of a compromised newsroom key from presenting a valid welcome bundle.
+- The relationship between the newsroom key and the server URL is not yet specified. https://github.com/freedomofpress/securedrop-protocol/issues/216
 - The protocol is not designed for scalability. There is a maximum number of messages that can be held by the server, constrained by the number of per-request challenges that the server can reasonably perform during message-fetching without unacceptable latency for users, particularly over Tor. See benchmarks for more information.
 - The use of HPKE's implicit authentication for message sending means that the protocol is vulnerable to [key compromise impersonation][RFC 9180 §9.1.1].
 - The protocol currently offers quantum-resistant message encryption, but not quantum-resistant message authentication or message-fetching.
