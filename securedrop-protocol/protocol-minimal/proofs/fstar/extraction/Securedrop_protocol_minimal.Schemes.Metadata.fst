@@ -101,7 +101,9 @@ let impl_6 = impl_6'
 let impl_7: Core_models.Clone.t_Clone t_MetadataCiphertext =
   { f_clone = (fun x -> x); f_clone_pre = (fun _ -> True); f_clone_post = (fun _ _ -> True) }
 
-let impl_MetadataCiphertext__LEN: usize = v_LEN_METADATA_CIPHERTEXT
+let impl_MetadataCiphertext__LEN: usize =
+  Securedrop_protocol_minimal.Primitives.Xwing.v_LEN_XWING_SHAREDSECRET_ENCAPS +!
+  v_LEN_METADATA_CIPHERTEXT
 
 /// Total byte length of the ciphertext: encapsulation `c` + AEAD ciphertext `c'`.
 let impl_MetadataCiphertext__len (self: t_MetadataCiphertext) : usize =
@@ -122,23 +124,15 @@ let impl_MetadataCiphertext__as_bytes (self: t_MetadataCiphertext)
   in
   out
 
-let impl_MetadataCiphertext__from_bytes__v_TOTAL_LEN: usize =
-  Securedrop_protocol_minimal.Primitives.Xwing.v_LEN_XWING_SHAREDSECRET_ENCAPS +!
-  v_LEN_METADATA_CIPHERTEXT
-
 /// Deserialize from the `c || cp` wire encoding.
 /// # Errors
 /// Returns an error if the byte slice is the wrong size.
 let impl_MetadataCiphertext__from_bytes (bytes: t_Slice u8)
     : Core_models.Result.t_Result t_MetadataCiphertext Anyhow.t_Error =
-  if
-    (Core_models.Slice.impl__len #u8 bytes <: usize) <>.
-    impl_MetadataCiphertext__from_bytes__v_TOTAL_LEN
+  if (Core_models.Slice.impl__len #u8 bytes <: usize) <>. impl_MetadataCiphertext__LEN
   then
     let args:(usize & usize) =
-      impl_MetadataCiphertext__from_bytes__v_TOTAL_LEN, Core_models.Slice.impl__len #u8 bytes
-      <:
-      (usize & usize)
+      impl_MetadataCiphertext__LEN, Core_models.Slice.impl__len #u8 bytes <: (usize & usize)
     in
     let args:t_Array Core_models.Fmt.Rt.t_Argument (mk_usize 2) =
       let list =
