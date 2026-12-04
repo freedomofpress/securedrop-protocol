@@ -948,7 +948,7 @@ The value for `SKEW_c` is larger than the server's $`SKEW_{NR}`$ to handle sourc
 
 - The protocol does not currently include a specification for transferring attachments.
 - The signature $\sigma_{FPF}^{NR}$ over a rotated-out key does not expire and cannot be revoked, so rotation does not by itself prevent the holder of a compromised newsroom key from presenting a valid welcome bundle.
-- The relationship between the newsroom key and the server URL is not yet specified.
+- The relationship between the newsroom key and the server URL is not yet specified. https://github.com/freedomofpress/securedrop-protocol/issues/216
 - The protocol is not designed for scalability. There is a maximum number of messages that can be held by the server, constrained by the number of per-request challenges that the server can reasonably perform during message-fetching without unacceptable latency for users, particularly over Tor. See benchmarks for more information.
 - The use of HPKE's implicit authentication for message sending means that the protocol is vulnerable to [key compromise impersonation][RFC 9180 §9.1.1].
 - The protocol currently offers quantum-resistant message encryption, but not quantum-resistant message authentication or message-fetching.
