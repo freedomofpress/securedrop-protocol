@@ -340,7 +340,7 @@ MUST compute a new signature for the fresh key with active status and re-sign th
 
 On unenrollment, the newsroom MUST re-sign the existing entry to the corresponding status (expired or revoked).
 
-In case an expired key is revealed to be compromised, the newsroom MUST re-sign the entry to revoked status. The server MUST NOT re-sign expired or revoked keys to an active status or re-sign revoked keys to expired status; this indicates server misbhehavior.
+In case an expired key is revealed to be compromised, the newsroom MUST re-sign the entry to revoked status. The newsroom MUST NOT re-sign expired or revoked keys to an active status or re-sign revoked keys to expired status; this indicates server misbehavior.
 
 <!-- TODO(#32): KT can detect server misbehavior of disallowed key status changes -->
 
