@@ -296,7 +296,6 @@ pub mod constants {
     #[cfg_attr(hax, hax_lib::opaque)]
     pub(crate) const LEN_MESSAGE_ID: usize = 16;
     // Encryption uses ChaCha20-Poly1305 as its AEAD algorithm
-    #[cfg_attr(hax, hax_lib::opaque)]
     pub(crate) const LEN_AEAD_TAG: usize = crate::primitives::provider::chacha20poly1305::TAG_LEN;
     // Encryption uses fixed nonce (not transported over the wire)
     #[cfg_attr(hax, hax_lib::opaque)]
