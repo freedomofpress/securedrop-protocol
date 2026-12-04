@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn test_unpad_rejects_wrong_length() {
-        assert!(PaddedPlaintext::from_bytes(vec![0u8, (PaddedPlaintext::LEN - 1) as u8]).is_err());
+        assert!(PaddedPlaintext::from_bytes(vec![0u8; PaddedPlaintext::LEN - 1]).is_err());
     }
 
     #[test]
