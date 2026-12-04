@@ -91,6 +91,16 @@ The choice of an unauthenticated API avoids a server-side "users" database.
 
 For further context, see Berra et al. (2026), ["The SecureDrop Protocol: End-to-End Encrypted Whistleblowing for All"][berra-2026] and our [research] page.
 
+#### Deployment Scenarios
+
+A SecureDrop instance may by deployed with two different models, that imply different security levels based on their trust anchors:
+
+1. A level 1 instance protects journalists and sources of any instance, with a newsroom trust anchor $vk_{NR}^{sig}$, starting with signatures on journalists' $\sigma_{NR}^{J}$.
+
+2. A level 2 instance builds on level 1 and protects journalists and sources of an instance that has been vetted manually by FPF, with an FPF-provided trust anchor $vk_{FPF}^{sig}$, and starts with FPF's signature on the newsroom $\sigma_{FPF}^{NR}$.
+
+The protocol below is described for level 2 instances. If an autonomous instance is deployed, actions from the FPF party or with FPF key material (e.g. verification of $\sigma_{FPF}^{NR}$) are omitted. We note some [known limitations] with level 1 instances, particularly around newsroom key rotation and revocation.
+
 ### Sequence diagram
 
 This diagram provides a high-level visual depiction of SecureDrop Protocol.
@@ -207,7 +217,8 @@ newsrooms, and newsrooms sign journalists.
 | ----------------------------------------------------------------- |
 | $`(sk_{FPF}^{sig}, vk_{FPF}^{sig}) \gets^{\$} \text{SIG.KGen}()`$ |
 
-The server, the journalist client, and the source client SHOULD be built with
+The server, the journalist client, and the source client MUST be built with
+FPF's verification key $vk_{FPF}^{sig}$ pinned for level 2 instances. Level 1 instances MAY be built with
 FPF's verification key $vk_{FPF}^{sig}$ pinned.
 
 ##### FPF key rotation
@@ -232,7 +243,7 @@ before releasing software without the old verification key.
 
 Each newsroom that operates a SecureDrop instance generates its own signing
 keypair. The newsroom sends its verification key to FPF, which manually verifies
-it (out of band) and signs it.[^2] The resulting signature $\sigma_{FPF}^{NR}$ allows
+it (out of band) and signs it for level 2 security.[^2] The resulting signature $\sigma_{FPF}^{NR}$ allows
 anyone holding FPF's pinned verification key to verify that this newsroom is
 legitimate.
 
@@ -253,8 +264,8 @@ Then:
 |                                                                 | $`\sigma_{FPF}^{NR} \longleftarrow`$ |                                                                                                           |
 
 The server MUST be deployed with the newsroom's verification key $vk_{NR}^{sig}$
-pinned. The server MAY be deployed with FPF's verification key $vk_{FPF}^{sig}$
-pinned.[^2]
+pinned. The server MUST be deployed with FPF's verification key $vk_{FPF}^{sig}$
+pinned [^2] for level 2 instances, and otherwise MAY be.
 
 #### Protocol Step 3: Journalist setup
 
@@ -1099,6 +1110,7 @@ insertion order.
 [building blocks: formal definitions]: #building-blocks-formal-definitions
 [changelog]: #changelog
 [decrypted]: #protocol-step-7-receiver-fetches-and-decrypts-messages
+[deployment scenarios]: #deployment-scenarios
 [draft-pki]: ./draft-pki.md
 [fetched]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
 [fpf key rotation]: #fpf-key-rotation
