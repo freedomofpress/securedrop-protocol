@@ -794,7 +794,7 @@ On `RequestMessages`, the server:
 1. Samples a fake challenge hint: $`\tilde{x}, \tilde{z} \gets^{\$} \mathbb{Z}_\ell`$ and $`\tilde{X}, \tilde{Z} \gets (g^{\tilde{x}}, g^{\tilde{z}})`$[^15]
 2. Sets $`challs \gets \emptyset`$
 3. $`\forall k \in [0, \texttt{MAX\_MESSAGES} - 1]`$[^1]:
-   1. If $`C_k = (id_k, C_{S_k}, X_k, Z_k) \in database`$, uses the stored $`(id_k, X_k, Z_k)`$. Otherwise sets $`(id_k, X_k, Z_k) \gets (0^{il}, \tilde{X}, \tilde{Z})`$
+   1. If $`C_k = (id_k, C_{S_k}, X_k, Z_k, e_{exp_k}) \in database`$, uses the stored $`(id_k, X_k, Z_k)`$. Otherwise sets $`(id_k, X_k, Z_k) \gets (0^{il}, \tilde{X}, \tilde{Z})`$
    2. $`r_k \gets^{\$} \mathbb{Z}_\ell`$[^3]
    3. $`Q_k \gets X_k^{r_k}`$
    4. $`idk_k \gets \text{KDF}(Z_k^{r_k}, NR)`$
