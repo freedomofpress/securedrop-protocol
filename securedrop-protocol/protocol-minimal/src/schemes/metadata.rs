@@ -89,7 +89,8 @@ impl MetadataKeyPair {
 }
 
 /// SD-PKE ciphertext `(c, c')`: X-Wing encapsulation `c` together with HPKE
-/// ciphertext `c'`.
+/// SD-PKE ciphertext `(c, cp')`: X-Wing encapsulation `c` together with HPKE
+/// ciphertext `cp'`.
 #[derive(Debug, Clone)]
 pub struct MetadataCiphertext {
     /// HPKE encapsulation output (`c` in the spec)

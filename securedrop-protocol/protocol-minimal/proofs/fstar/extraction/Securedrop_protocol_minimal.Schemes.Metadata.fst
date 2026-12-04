@@ -85,7 +85,8 @@ let impl_MetadataKeyPair__public_bytes (self: t_MetadataKeyPair) : t_Array u8 (m
   Securedrop_protocol_minimal.Primitives.Xwing.impl_XWingPublicKey__as_bytes self.f_pk._0
 
 /// SD-PKE ciphertext `(c, c')`: X-Wing encapsulation `c` together with HPKE
-/// ciphertext `c'`.
+/// SD-PKE ciphertext `(c, cp')`: X-Wing encapsulation `c` together with HPKE
+/// ciphertext `cp'`.
 type t_MetadataCiphertext = {
   f_c:t_Array u8 (mk_usize 1120);
   f_cp:t_Array u8 (mk_usize 1232)
