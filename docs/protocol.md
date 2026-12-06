@@ -699,7 +699,7 @@ The final message payload to the server includes: each ciphertext; the encapsula
 |                                                        |                     | $pk_R^{PKE}$   |
 |                                                        |                     | $pk_R^{fetch}$ |
 
-Then, for some message $m$, and $\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}$:
+Then, for some message $m$, and $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$:
 
 | Sender                                                                                                                                                                                                                 |                                 | Server                                         |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------- |
@@ -717,7 +717,7 @@ Then, for some message $m$, and $\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{M
 |                                                                                                                                                                                                                        | $`\longrightarrow (C_S, X, Z)`$ |                                                |
 |                                                                                                                                                                                                                        |                                 | $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$ |
 |                                                                                                                                                                                                                        |                                 | $`r \gets^{\$} \{\mu - w, \dots, \mu + w\}`$   |
-|                                                                                                                                                                                                                        |                                 | $`e_{exp} \gets \operatorname{Epoch}(t) + r`$  |
+|                                                                                                                                                                                                                        |                                 | $`e_{exp} \gets \text{Epoch}(t) + r`$          |
 |                                                                                                                                                                                                                        |                                 | Store $(id, C_S, X, Z, e_{exp})$ in $database$ |
 
 > [!NOTE]
