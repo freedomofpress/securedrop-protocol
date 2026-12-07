@@ -12,6 +12,7 @@
 extern crate alloc;
 
 pub mod api;
+pub mod epoch;
 pub mod keys;
 pub(crate) mod primitives;
 pub mod schemes;
