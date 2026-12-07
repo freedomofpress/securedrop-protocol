@@ -29,16 +29,37 @@ noncomputable section
 
 namespace securedrop_protocol_minimal
 
+/-- [libcrux_chacha20poly1305::TAG_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-chacha20poly1305-0.0.10/src/lib.rs', lines 89:0-89:24
+    Name pattern: [libcrux_chacha20poly1305::TAG_LEN]
+    Visibility: public -/
+@[global_simps, irreducible, rust_const "libcrux_chacha20poly1305::TAG_LEN"]
+def libcrux_chacha20poly1305.TAG_LEN : Std.Usize := 16#usize
+
+/-- [libcrux_curve25519::EK_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-curve25519-0.0.9/src/lib.rs', lines 16:0-16:23
+    Name pattern: [libcrux_curve25519::EK_LEN]
+    Visibility: public -/
+@[global_simps, irreducible, rust_const "libcrux_curve25519::EK_LEN"]
+def libcrux_curve25519.EK_LEN : Std.Usize := 32#usize
+
+/-- [libcrux_curve25519::SS_LEN]
+    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-curve25519-0.0.9/src/lib.rs', lines 19:0-19:23
+    Name pattern: [libcrux_curve25519::SS_LEN]
+    Visibility: public -/
+@[global_simps, irreducible, rust_const "libcrux_curve25519::SS_LEN"]
+def libcrux_curve25519.SS_LEN : Std.Usize := 32#usize
+
 /-- [securedrop_protocol_minimal::primitives::provider::chacha20poly1305::TAG_LEN]
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 206:4-206:72 -/
 @[global_simps, irreducible]
-def primitives.provider.chacha20poly1305.TAG_LEN : RustM Std.Usize :=
+def primitives.provider.chacha20poly1305.TAG_LEN : Std.Usize :=
   libcrux_chacha20poly1305.TAG_LEN
 
 /-- [securedrop_protocol_minimal::primitives::provider::constants::LEN_AEAD_TAG]
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 299:4-299:98 -/
 @[global_simps, irreducible]
-def primitives.provider.constants.LEN_AEAD_TAG : RustM Std.Usize :=
+def primitives.provider.constants.LEN_AEAD_TAG : Std.Usize :=
   primitives.provider.chacha20poly1305.TAG_LEN
 
 /-- [securedrop_protocol_minimal::primitives::mlkem::MLKEM768_PUBLIC_KEY_LEN]
@@ -55,29 +76,29 @@ def primitives.mlkem.MLKEM768PublicKey.LEN : Std.Usize :=
 /-- [securedrop_protocol_minimal::primitives::provider::curve25519::PK_LEN]
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 8:4-8:64 -/
 @[global_simps, irreducible]
-def primitives.provider.curve25519.PK_LEN : RustM Std.Usize :=
+def primitives.provider.curve25519.PK_LEN : Std.Usize :=
   libcrux_curve25519.EK_LEN
 
 /-- [securedrop_protocol_minimal::primitives::dh_akem::DH_AKEM_PUBLIC_KEY_LEN]
     Source: 'protocol-minimal/src/primitives/dh_akem.rs', lines 5:0-5:86 -/
 @[global_simps, irreducible]
-def primitives.dh_akem.DH_AKEM_PUBLIC_KEY_LEN : RustM Std.Usize :=
+def primitives.dh_akem.DH_AKEM_PUBLIC_KEY_LEN : Std.Usize :=
   primitives.provider.curve25519.PK_LEN
 
 /-- [securedrop_protocol_minimal::primitives::dh_akem::{securedrop_protocol_minimal::primitives::dh_akem::DhAkemPublicKey}::LEN]
     Source: 'protocol-minimal/src/primitives/dh_akem.rs', lines 25:4-25:57 -/
 @[global_simps, irreducible]
-def primitives.dh_akem.DhAkemPublicKey.LEN : RustM Std.Usize :=
+def primitives.dh_akem.DhAkemPublicKey.LEN : Std.Usize :=
   primitives.dh_akem.DH_AKEM_PUBLIC_KEY_LEN
 
 /-- [securedrop_protocol_minimal::schemes::metadata::LEN_METADATA_CIPHERTEXT]
     Source: 'protocol-minimal/src/schemes/metadata.rs', lines 42:0-43:76 -/
 @[global_simps, irreducible]
 def schemes.metadata.LEN_METADATA_CIPHERTEXT : RustM Std.Usize := do
-  let i ← primitives.dh_akem.DhAkemPublicKey.LEN
-  let i1 ← i + primitives.mlkem.MLKEM768PublicKey.LEN
-  let i2 ← primitives.provider.constants.LEN_AEAD_TAG
-  i1 + i2
+  let i ←
+    primitives.dh_akem.DhAkemPublicKey.LEN +
+      primitives.mlkem.MLKEM768PublicKey.LEN
+  i + primitives.provider.constants.LEN_AEAD_TAG
 
 /-- [securedrop_protocol_minimal::primitives::xwing::LEN_XWING_SHAREDSECRET_ENCAPS]
     Source: 'protocol-minimal/src/primitives/xwing.rs', lines 8:0-8:61 -/
@@ -100,13 +121,13 @@ def primitives.mlkem.LEN_MLKEM_SHAREDSECRET_ENCAPS : Std.Usize := 1088#usize
 /-- [securedrop_protocol_minimal::primitives::provider::curve25519::LEN_DH_SHARE]
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 10:4-10:70 -/
 @[global_simps, irreducible]
-def primitives.provider.curve25519.LEN_DH_SHARE : RustM Std.Usize :=
+def primitives.provider.curve25519.LEN_DH_SHARE : Std.Usize :=
   libcrux_curve25519.SS_LEN
 
 /-- [securedrop_protocol_minimal::primitives::dh_akem::DH_AKEM_ENCAPS_SECRET_LEN]
     Source: 'protocol-minimal/src/primitives/dh_akem.rs', lines 8:0-9:58 -/
 @[global_simps, irreducible]
-def primitives.dh_akem.DH_AKEM_ENCAPS_SECRET_LEN : RustM Std.Usize :=
+def primitives.dh_akem.DH_AKEM_ENCAPS_SECRET_LEN : Std.Usize :=
   primitives.provider.curve25519.LEN_DH_SHARE
 
 /-- [securedrop_protocol_minimal::schemes::message::{securedrop_protocol_minimal::schemes::message::MessageCiphertext}::OVERHEAD]
@@ -114,10 +135,10 @@ def primitives.dh_akem.DH_AKEM_ENCAPS_SECRET_LEN : RustM Std.Usize :=
     Visibility: public -/
 @[global_simps, irreducible]
 def schemes.message.MessageCiphertext.OVERHEAD : RustM Std.Usize := do
-  let i ← primitives.dh_akem.DH_AKEM_ENCAPS_SECRET_LEN
-  let i1 ← primitives.mlkem.LEN_MLKEM_SHAREDSECRET_ENCAPS + i
-  let i2 ← primitives.provider.constants.LEN_AEAD_TAG
-  i1 + i2
+  let i ←
+    primitives.mlkem.LEN_MLKEM_SHAREDSECRET_ENCAPS +
+      primitives.dh_akem.DH_AKEM_ENCAPS_SECRET_LEN
+  i + primitives.provider.constants.LEN_AEAD_TAG
 
 /-- [securedrop_protocol_minimal::primitives::provider::ristretto255::PK_LEN]
     Source: 'protocol-minimal/src/primitives/provider.rs', lines 26:4-26:40 -/

@@ -33,6 +33,11 @@ open securedrop_protocol_minimal
 @[rust_fun "anyhow::__private::format_err"]
 axiom anyhow.__private.format_err : core.fmt.Arguments → RustM anyhow.Error
 
+/-- Building an `anyhow::Error` from a message does not panic. -/
+@[spec]
+axiom anyhow.__private.format_err_spec (a : core.fmt.Arguments) :
+    ⦃⌜True⌝⦄ anyhow.__private.format_err a ⦃⇓ _ => ⌜True⌝⦄
+
 /-- [anyhow::__private::must_use]:
     Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.104/src/lib.rs', lines 698:4-698:42
     Name pattern: [anyhow::__private::must_use]
@@ -40,46 +45,31 @@ axiom anyhow.__private.format_err : core.fmt.Arguments → RustM anyhow.Error
 @[rust_fun "anyhow::__private::must_use"]
 axiom anyhow.__private.must_use : anyhow.Error → RustM anyhow.Error
 
-/-- [libcrux_chacha20poly1305::TAG_LEN]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-chacha20poly1305-0.0.10/src/lib.rs', lines 89:0-89:24
-    Name pattern: [libcrux_chacha20poly1305::TAG_LEN]
-    Visibility: public -/
-@[rust_const "libcrux_chacha20poly1305::TAG_LEN"]
-axiom libcrux_chacha20poly1305.TAG_LEN : RustM Std.Usize
-
-/-- [libcrux_curve25519::EK_LEN]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-curve25519-0.0.9/src/lib.rs', lines 16:0-16:23
-    Name pattern: [libcrux_curve25519::EK_LEN]
-    Visibility: public -/
-@[rust_const "libcrux_curve25519::EK_LEN"]
-axiom libcrux_curve25519.EK_LEN : RustM Std.Usize
-
-/-- [libcrux_curve25519::SS_LEN]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libcrux-curve25519-0.0.9/src/lib.rs', lines 19:0-19:23
-    Name pattern: [libcrux_curve25519::SS_LEN]
-    Visibility: public -/
-@[rust_const "libcrux_curve25519::SS_LEN"]
-axiom libcrux_curve25519.SS_LEN : RustM Std.Usize
+/-- `must_use` returns its argument. -/
+@[spec]
+axiom anyhow.__private.must_use_spec (e : anyhow.Error) :
+    ⦃⌜True⌝⦄ anyhow.__private.must_use e ⦃⇓ r => ⌜r = e⌝⦄
 
 /-- [core::fmt::Arguments::from_str]: missing from CoreModels; `anyhow!` with a
-    literal message expands to it. -/
-@[rust_fun "core::fmt::Arguments::from_str"]
-axiom CoreModels.core.fmt.Arguments.from_str : Str → RustM CoreModels.core.fmt.Arguments
+    literal message expands to it. CoreModels models `fmt::Arguments` as `Unit`. -/
+@[spec, rust_fun "core::fmt::Arguments::from_str"]
+def CoreModels.core.fmt.Arguments.from_str (_ : Str) : RustM CoreModels.core.fmt.Arguments :=
+  RustM.ok ()
 
 
 /-! ## `hax_lib` aliases -/
 
 abbrev hax_lib_1.prop.Prop : Type := hax_lib.prop.Prop
 
-abbrev hax_lib_1.prop.Prop.implies := @hax_lib.prop.Prop.implies
+@[spec] abbrev hax_lib_1.prop.Prop.implies := @hax_lib.prop.Prop.implies
 
-abbrev hax_lib_1.prop.«forall» := @hax_lib.prop.«forall»
+@[spec] abbrev hax_lib_1.prop.«forall» := @hax_lib.prop.«forall»
 
-abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool :=
+@[spec] abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool :=
   hax_lib.prop.Prop.Insts.CoreConvertFromBool
 
-abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.«from» :=
+@[spec] abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.«from» :=
   hax_lib.prop.Prop.Insts.CoreConvertFromBool.«from»
 
-abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreOpsBitBitAndTProp.bitand :=
+@[spec] abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreOpsBitBitAndTProp.bitand :=
   @hax_lib.prop.Prop.Insts.CoreOpsBitBitAndTProp.bitand
