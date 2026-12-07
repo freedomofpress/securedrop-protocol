@@ -55,21 +55,3 @@ axiom anyhow.__private.must_use_spec (e : anyhow.Error) :
 @[spec, rust_fun "core::fmt::Arguments::from_str"]
 def CoreModels.core.fmt.Arguments.from_str (_ : Str) : RustM CoreModels.core.fmt.Arguments :=
   RustM.ok ()
-
-
-/-! ## `hax_lib` aliases -/
-
-abbrev hax_lib_1.prop.Prop : Type := hax_lib.prop.Prop
-
-@[spec] abbrev hax_lib_1.prop.Prop.implies := @hax_lib.prop.Prop.implies
-
-@[spec] abbrev hax_lib_1.prop.«forall» := @hax_lib.prop.«forall»
-
-@[spec] abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool :=
-  hax_lib.prop.Prop.Insts.CoreConvertFromBool
-
-@[spec] abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.«from» :=
-  hax_lib.prop.Prop.Insts.CoreConvertFromBool.«from»
-
-@[spec] abbrev hax_lib.hax_lib_1.prop.Prop.Insts.CoreOpsBitBitAndTProp.bitand :=
-  @hax_lib.prop.Prop.Insts.CoreOpsBitBitAndTProp.bitand

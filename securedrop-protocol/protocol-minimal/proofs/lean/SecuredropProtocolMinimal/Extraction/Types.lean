@@ -25,13 +25,4 @@ set_option maxRecDepth 2048
 
 namespace securedrop_protocol_minimal
 
-/-- [securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{closure}]
-    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 20:20-23:1 -/
-def client.plaintext.padding.__1.ensures.closure :=
-  Slice Std.U8 × alloc.vec.Vec Std.U8
-
-/-- [securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{closure}]
-    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 36:38-39:5 -/
-def client.plaintext.padding.__3.ensures.closure := Std.Usize × Slice Std.U8
-
 end securedrop_protocol_minimal
