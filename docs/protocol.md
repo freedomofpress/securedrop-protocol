@@ -88,6 +88,7 @@ The choice of an unauthenticated API avoids a server-side "users" database.
 - Do not require sources to use any specific software or download any applications to communicate; they should be able to use Tor Browser, visit a URL like `newsorg.securedrop.tor.onion`, and begin messaging
 - Be maintainable: Use well-known encryption primitives and existing cryptography libraries
 - Be readily deployable: Use a single-server design, and consider realistic threat models with respect to cloud deployments.
+- Deployed either autonomously or vetted by FPF. The current specification describes an FPF-endorsed instance. Future work will specify independent deployments whose trust starts at the newsroom verification key. See [issue #522](https://github.com/freedomofpress/securedrop-protocol/issues/522).
 
 For further context, see Berra et al. (2026), ["The SecureDrop Protocol: End-to-End Encrypted Whistleblowing for All"][berra-2026] and our [research] page.
 
@@ -1054,7 +1055,6 @@ The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source co
 - The use of HPKE's implicit authentication for message sending means that the protocol is vulnerable to [key compromise impersonation][RFC 9180 §9.1.1].
 - The protocol currently offers quantum-resistant message encryption, but not quantum-resistant message authentication or message-fetching.
 - A malicious server may omit journalist entries from the roster, or replay a journalist's earlier signed roster entry after revocation or unenrollment. Freshness is addressed in [issue #32](https://github.com/freedomofpress/securedrop-protocol/issues/32).
-- The protocol currently describes a deployment of SecureDrop protocol with FPF endorsement. Future work will specify autonomous deployments whose trust starts with the newsroom. See [issue #522](https://github.com/freedomofpress/securedrop-protocol/issues/522)
 
 ## Glossary
 
