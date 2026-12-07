@@ -9,4 +9,6 @@ charon = { path = "../../../aeneas/charon/bin/charon" }
 backend = "lean"
 output-dir = "proofs/lean"
 
-include = ["securedrop_protocol_minimal::hax_scenario_root"]
+include = [
+    "securedrop_protocol_minimal::client::plaintext::padding",
+]

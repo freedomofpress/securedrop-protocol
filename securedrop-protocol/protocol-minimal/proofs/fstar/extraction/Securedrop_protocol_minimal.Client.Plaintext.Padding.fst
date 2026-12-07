@@ -33,33 +33,25 @@ let pad_bytes (content: t_Slice u8) : Alloc.Vec.t_Vec u8 Alloc.Alloc.t_Global =
   out
 
 let unpad_bytes (bytes: t_Slice u8) : Core_models.Result.t_Result (t_Slice u8) Anyhow.t_Error =
-  let (len_bytes: t_Slice u8), (payload: t_Slice u8) =
-    Core_models.Option.impl__expect #(t_Slice u8 & t_Slice u8)
-      (Core_models.Slice.impl__split_at_checked #u8 bytes v_PREFIX_LEN
-        <:
-        Core_models.Option.t_Option (t_Slice u8 & t_Slice u8))
-      "prefix split should not fail as PaddedPlaintext is guaranteed to have length padded bytes"
-  in
   let len:usize =
-    cast (Core_models.Num.impl_u32__from_be_bytes (Core_models.Result.impl__expect #(t_Array u8
-                  (mk_usize 4))
-              #Core_models.Array.t_TryFromSliceError
-              (Core_models.Convert.f_try_into #(t_Slice u8)
-                  #(t_Array u8 (mk_usize 4))
-                  #FStar.Tactics.Typeclasses.solve
-                  len_bytes
-                <:
-                Core_models.Result.t_Result (t_Array u8 (mk_usize 4))
-                  Core_models.Array.t_TryFromSliceError)
-              "prefix slice must be 4 bytes"
-            <:
-            t_Array u8 (mk_usize 4))
+    cast (Core_models.Num.impl_u32__from_be_bytes (let list =
+              [
+                bytes.[ mk_usize 0 ] <: u8;
+                bytes.[ mk_usize 1 ] <: u8;
+                bytes.[ mk_usize 2 ] <: u8;
+                bytes.[ mk_usize 3 ] <: u8
+              ]
+            in
+            FStar.Pervasives.assert_norm (Prims.eq2 (List.Tot.length list) 4);
+            Rust_primitives.Hax.array_of_list 4 list)
         <:
         u32)
     <:
     usize
   in
-  if len >. v_MAX_CONTENT_LEN || len >. (Core_models.Slice.impl__len #u8 payload <: usize)
+  if
+    len >. v_MAX_CONTENT_LEN ||
+    len >. ((Core_models.Slice.impl__len #u8 bytes <: usize) -! v_PREFIX_LEN <: usize)
   then
     let error:Anyhow.t_Error =
       Anyhow.__private.format_err (Core_models.Fmt.Rt.impl_1__new_const (mk_usize 1)
@@ -73,25 +65,18 @@ let unpad_bytes (bytes: t_Slice u8) : Core_models.Result.t_Result (t_Slice u8) A
     <:
     Core_models.Result.t_Result (t_Slice u8) Anyhow.t_Error
   else
-    let (content: t_Slice u8), (padding: t_Slice u8) =
-      Core_models.Option.impl__expect #(t_Slice u8 & t_Slice u8)
-        (Core_models.Slice.impl__split_at_checked #u8 payload len
-          <:
-          Core_models.Option.t_Option (t_Slice u8 & t_Slice u8))
-        "content splitting should not fail as the split value was checked to be in range"
-    in
     match
-      Rust_primitives.Hax.Folds.fold_return (Core_models.Iter.Traits.Collect.f_into_iter #(t_Slice
-              u8)
-            #FStar.Tactics.Typeclasses.solve
-            padding
-          <:
-          Core_models.Slice.Iter.t_Iter u8)
-        ()
-        (fun temp_0_ byte ->
+      Rust_primitives.Hax.Folds.fold_range_return (v_PREFIX_LEN +! len <: usize)
+        (Core_models.Slice.impl__len #u8 bytes <: usize)
+        (fun temp_0_ temp_1_ ->
             let _:Prims.unit = temp_0_ in
-            let byte:u8 = byte in
-            if byte <>. mk_u8 0 <: bool
+            let _:usize = temp_1_ in
+            true)
+        ()
+        (fun temp_0_ i ->
+            let _:Prims.unit = temp_0_ in
+            let i:usize = i in
+            if (bytes.[ i ] <: u8) <>. mk_u8 0 <: bool
             then
               let error:Anyhow.t_Error =
                 Anyhow.__private.format_err (Core_models.Fmt.Rt.impl_1__new_const (mk_usize 1)
@@ -128,6 +113,12 @@ let unpad_bytes (bytes: t_Slice u8) : Core_models.Result.t_Result (t_Slice u8) A
     with
     | Core_models.Ops.Control_flow.ControlFlow_Break ret -> ret
     | Core_models.Ops.Control_flow.ControlFlow_Continue _ ->
-      Core_models.Result.Result_Ok content
+      Core_models.Result.Result_Ok
+      bytes.[ {
+          Core_models.Ops.Range.f_start = v_PREFIX_LEN;
+          Core_models.Ops.Range.f_end = v_PREFIX_LEN +! len <: usize
+        }
+        <:
+        Core_models.Ops.Range.t_Range usize ]
       <:
       Core_models.Result.t_Result (t_Slice u8) Anyhow.t_Error

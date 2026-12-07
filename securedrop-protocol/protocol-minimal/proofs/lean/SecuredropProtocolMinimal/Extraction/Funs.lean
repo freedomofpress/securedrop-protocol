@@ -29,10 +29,241 @@ noncomputable section
 
 namespace securedrop_protocol_minimal
 
-/-- [securedrop_protocol_minimal::hax_scenario_root]:
-    Source: 'protocol-minimal/src/lib.rs', lines 54:0-54:29
+/-- [securedrop_protocol_minimal::primitives::provider::chacha20poly1305::TAG_LEN]
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 206:4-206:72 -/
+@[global_simps, irreducible]
+def primitives.provider.chacha20poly1305.TAG_LEN : RustM Std.Usize :=
+  libcrux_chacha20poly1305.TAG_LEN
+
+/-- [securedrop_protocol_minimal::primitives::provider::constants::LEN_AEAD_TAG]
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 299:4-299:98 -/
+@[global_simps, irreducible]
+def primitives.provider.constants.LEN_AEAD_TAG : RustM Std.Usize :=
+  primitives.provider.chacha20poly1305.TAG_LEN
+
+/-- [securedrop_protocol_minimal::primitives::mlkem::MLKEM768_PUBLIC_KEY_LEN]
+    Source: 'protocol-minimal/src/primitives/mlkem.rs', lines 9:0-9:44 -/
+@[global_simps, irreducible]
+def primitives.mlkem.MLKEM768_PUBLIC_KEY_LEN : Std.Usize := 1184#usize
+
+/-- [securedrop_protocol_minimal::primitives::mlkem::{securedrop_protocol_minimal::primitives::mlkem::MLKEM768PublicKey}::LEN]
+    Source: 'protocol-minimal/src/primitives/mlkem.rs', lines 24:4-24:58 -/
+@[global_simps, irreducible]
+def primitives.mlkem.MLKEM768PublicKey.LEN : Std.Usize :=
+  primitives.mlkem.MLKEM768_PUBLIC_KEY_LEN
+
+/-- [securedrop_protocol_minimal::primitives::provider::curve25519::PK_LEN]
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 8:4-8:64 -/
+@[global_simps, irreducible]
+def primitives.provider.curve25519.PK_LEN : RustM Std.Usize :=
+  libcrux_curve25519.EK_LEN
+
+/-- [securedrop_protocol_minimal::primitives::dh_akem::DH_AKEM_PUBLIC_KEY_LEN]
+    Source: 'protocol-minimal/src/primitives/dh_akem.rs', lines 5:0-5:86 -/
+@[global_simps, irreducible]
+def primitives.dh_akem.DH_AKEM_PUBLIC_KEY_LEN : RustM Std.Usize :=
+  primitives.provider.curve25519.PK_LEN
+
+/-- [securedrop_protocol_minimal::primitives::dh_akem::{securedrop_protocol_minimal::primitives::dh_akem::DhAkemPublicKey}::LEN]
+    Source: 'protocol-minimal/src/primitives/dh_akem.rs', lines 25:4-25:57 -/
+@[global_simps, irreducible]
+def primitives.dh_akem.DhAkemPublicKey.LEN : RustM Std.Usize :=
+  primitives.dh_akem.DH_AKEM_PUBLIC_KEY_LEN
+
+/-- [securedrop_protocol_minimal::schemes::metadata::LEN_METADATA_CIPHERTEXT]
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 42:0-43:76 -/
+@[global_simps, irreducible]
+def schemes.metadata.LEN_METADATA_CIPHERTEXT : RustM Std.Usize := do
+  let i ← primitives.dh_akem.DhAkemPublicKey.LEN
+  let i1 ← i + primitives.mlkem.MLKEM768PublicKey.LEN
+  let i2 ← primitives.provider.constants.LEN_AEAD_TAG
+  i1 + i2
+
+/-- [securedrop_protocol_minimal::primitives::xwing::LEN_XWING_SHAREDSECRET_ENCAPS]
+    Source: 'protocol-minimal/src/primitives/xwing.rs', lines 8:0-8:61 -/
+@[global_simps, irreducible]
+def primitives.xwing.LEN_XWING_SHAREDSECRET_ENCAPS : Std.Usize := 1120#usize
+
+/-- [securedrop_protocol_minimal::schemes::metadata::{securedrop_protocol_minimal::schemes::metadata::MetadataCiphertext}::LEN]
+    Source: 'protocol-minimal/src/schemes/metadata.rs', lines 104:4-104:83
     Visibility: public -/
-def hax_scenario_root : RustM Unit := do
-  ok ()
+@[global_simps, irreducible]
+def schemes.metadata.MetadataCiphertext.LEN : RustM Std.Usize := do
+  let i ← schemes.metadata.LEN_METADATA_CIPHERTEXT
+  primitives.xwing.LEN_XWING_SHAREDSECRET_ENCAPS + i
+
+/-- [securedrop_protocol_minimal::primitives::mlkem::LEN_MLKEM_SHAREDSECRET_ENCAPS]
+    Source: 'protocol-minimal/src/primitives/mlkem.rs', lines 12:0-12:61 -/
+@[global_simps, irreducible]
+def primitives.mlkem.LEN_MLKEM_SHAREDSECRET_ENCAPS : Std.Usize := 1088#usize
+
+/-- [securedrop_protocol_minimal::primitives::provider::curve25519::LEN_DH_SHARE]
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 10:4-10:70 -/
+@[global_simps, irreducible]
+def primitives.provider.curve25519.LEN_DH_SHARE : RustM Std.Usize :=
+  libcrux_curve25519.SS_LEN
+
+/-- [securedrop_protocol_minimal::primitives::dh_akem::DH_AKEM_ENCAPS_SECRET_LEN]
+    Source: 'protocol-minimal/src/primitives/dh_akem.rs', lines 8:0-9:58 -/
+@[global_simps, irreducible]
+def primitives.dh_akem.DH_AKEM_ENCAPS_SECRET_LEN : RustM Std.Usize :=
+  primitives.provider.curve25519.LEN_DH_SHARE
+
+/-- [securedrop_protocol_minimal::schemes::message::{securedrop_protocol_minimal::schemes::message::MessageCiphertext}::OVERHEAD]
+    Source: 'protocol-minimal/src/schemes/message.rs', lines 166:4-167:81
+    Visibility: public -/
+@[global_simps, irreducible]
+def schemes.message.MessageCiphertext.OVERHEAD : RustM Std.Usize := do
+  let i ← primitives.dh_akem.DH_AKEM_ENCAPS_SECRET_LEN
+  let i1 ← primitives.mlkem.LEN_MLKEM_SHAREDSECRET_ENCAPS + i
+  let i2 ← primitives.provider.constants.LEN_AEAD_TAG
+  i1 + i2
+
+/-- [securedrop_protocol_minimal::primitives::provider::ristretto255::PK_LEN]
+    Source: 'protocol-minimal/src/primitives/provider.rs', lines 26:4-26:40 -/
+@[global_simps, irreducible]
+def primitives.provider.ristretto255.PK_LEN : Std.Usize := 32#usize
+
+/-- [securedrop_protocol_minimal::primitives::ristretto255::DH_PUBLIC_KEY_LEN]
+    Source: 'protocol-minimal/src/primitives/ristretto255.rs', lines 8:0-8:64 -/
+@[global_simps, irreducible]
+def primitives.ristretto255.DH_PUBLIC_KEY_LEN : Std.Usize :=
+  primitives.provider.ristretto255.PK_LEN
+
+/-- [securedrop_protocol_minimal::primitives::ristretto255::{securedrop_protocol_minimal::primitives::ristretto255::DHPublicKey}::LEN]
+    Source: 'protocol-minimal/src/primitives/ristretto255.rs', lines 33:4-33:45
+    Visibility: public -/
+@[global_simps, irreducible]
+def primitives.ristretto255.DHPublicKey.LEN : Std.Usize :=
+  primitives.ristretto255.DH_PUBLIC_KEY_LEN
+
+/-- [securedrop_protocol_minimal::wire::core::{securedrop_protocol_minimal::wire::core::Envelope}::OVERHEAD]
+    Source: 'protocol-minimal/src/wire/core.rs', lines 138:4-140:31 -/
+@[global_simps, irreducible]
+def wire.core.Envelope.OVERHEAD : RustM Std.Usize := do
+  let i ← schemes.message.MessageCiphertext.OVERHEAD
+  let i1 ← schemes.metadata.MetadataCiphertext.LEN
+  let i2 ← i + i1
+  let i3 ← 2#usize * primitives.ristretto255.DHPublicKey.LEN
+  i2 + i3
+
+/-- [securedrop_protocol_minimal::wire::core::{securedrop_protocol_minimal::wire::core::Envelope}::LEN]
+    Source: 'protocol-minimal/src/wire/core.rs', lines 134:4-134:35
+    Visibility: public -/
+@[global_simps, irreducible]
+def wire.core.Envelope.LEN : Std.Usize := 100000#usize
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::LEN]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 5:0-5:65 -/
+@[global_simps, irreducible]
+def client.plaintext.padding.LEN : RustM Std.Usize := do
+  let i ← wire.core.Envelope.OVERHEAD
+  wire.core.Envelope.LEN - i
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::PREFIX_LEN]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 7:0-7:39 -/
+@[global_simps, irreducible]
+def client.plaintext.padding.PREFIX_LEN : Std.Usize := 4#usize
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::MAX_CONTENT_LEN]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 8:0-8:59 -/
+@[global_simps, irreducible]
+def client.plaintext.padding.MAX_CONTENT_LEN : RustM Std.Usize := do
+  let i ← client.plaintext.padding.LEN
+  i - client.plaintext.padding.PREFIX_LEN
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::pad_bytes]:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 10:0-16:1 -/
+def client.plaintext.padding.pad_bytes
+  (content : Slice Std.U8) : RustM (alloc.vec.Vec Std.U8) := do
+  let i ← client.plaintext.padding.LEN
+  let out ← alloc.vec.Vec.with_capacity Std.U8 i
+  let i1 ← core.slice.Slice.len content
+  let i2 ← lift (UScalar.cast .U32 i1)
+  let a ← core.num.U32.to_be_bytes i2
+  let s ← core.array.Array.as_slice a
+  let out1 ←
+    alloc.vec.Vec.extend_from_slice core.U8.Insts.CoreCloneClone out s
+  let out2 ←
+    alloc.vec.Vec.extend_from_slice core.U8.Insts.CoreCloneClone out1 content
+  alloc.vec.Vec.resize core.U8.Insts.CoreCloneClone out2 i 0#u8
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::unpad_bytes]: loop body 0:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 31:4-37:1 -/
+@[rust_loop_body]
+def client.plaintext.padding.unpad_bytes_loop.body
+  (bytes : Slice Std.U8) (len : Std.Usize)
+  (iter : core.ops.range.Range Std.Usize) :
+  RustM (ControlFlow (core.ops.range.Range Std.Usize) (core.result.Result
+    (Slice Std.U8) anyhow.Error))
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.Usize.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None =>
+    let i ← client.plaintext.padding.PREFIX_LEN + len
+    let s ←
+      core.Slice.Insts.CoreOpsIndexIndex.index
+        (core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
+        Std.U8) bytes
+        { start := client.plaintext.padding.PREFIX_LEN, «end» := i }
+    ok (done (core.result.Result.Ok s))
+  | core.option.Option.Some i =>
+    let i1 ← Slice.index_usize bytes i
+    if i1 != 0#u8
+    then
+      let a ← core.fmt.Arguments.from_str (toStr "Invalid zero padding")
+      let error ← anyhow.__private.format_err a
+      let e ← anyhow.__private.must_use error
+      ok (done (core.result.Result.Err e))
+    else ok (cont iter1)
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::unpad_bytes]: loop 0:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 31:4-37:1 -/
+@[rust_loop]
+def client.plaintext.padding.unpad_bytes_loop
+  (iter : core.ops.range.Range Std.Usize) (bytes : Slice Std.U8)
+  (len : Std.Usize) :
+  RustM (core.result.Result (Slice Std.U8) anyhow.Error)
+  := do
+  loop
+    (fun iter1 => client.plaintext.padding.unpad_bytes_loop.body bytes len
+      iter1)
+    iter
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::unpad_bytes]:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 18:0-37:1 -/
+def client.plaintext.padding.unpad_bytes
+  (bytes : Slice Std.U8) :
+  RustM (core.result.Result (Slice Std.U8) anyhow.Error)
+  := do
+  let i ← Slice.index_usize bytes 0#usize
+  let i1 ← Slice.index_usize bytes 1#usize
+  let i2 ← Slice.index_usize bytes 2#usize
+  let i3 ← Slice.index_usize bytes 3#usize
+  let i4 ← core.num.U32.from_be_bytes (Array.make 4#usize [ i, i1, i2, i3 ])
+  let len ← lift (UScalar.cast .Usize i4)
+  let i5 ← client.plaintext.padding.MAX_CONTENT_LEN
+  if len > i5
+  then
+    let a ← core.fmt.Arguments.from_str (toStr "Content too large to unpad")
+    let error ← anyhow.__private.format_err a
+    let e ← anyhow.__private.must_use error
+    ok (core.result.Result.Err e)
+  else
+    let i6 ← core.slice.Slice.len bytes
+    let i7 ← i6 - client.plaintext.padding.PREFIX_LEN
+    if len > i7
+    then
+      let a ←
+        core.fmt.Arguments.from_str (toStr "Content too large to unpad")
+      let error ← anyhow.__private.format_err a
+      let e ← anyhow.__private.must_use error
+      ok (core.result.Result.Err e)
+    else
+      let i8 ← client.plaintext.padding.PREFIX_LEN + len
+      client.plaintext.padding.unpad_bytes_loop { start := i8, «end» := i6 }
+        bytes len
 
 end securedrop_protocol_minimal

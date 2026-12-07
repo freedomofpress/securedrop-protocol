@@ -22,22 +22,16 @@ pub(crate) fn unpad_bytes(bytes: &[u8]) -> Result<&[u8], Error> {
         debug_assert!(bytes.len() == LEN, "PaddedPlaintext has invalid length");
     }
     // Read the first 4 bytes as the length of the content.
-    let (len_bytes, payload) = bytes.split_at_checked(PREFIX_LEN).expect("prefix split should not fail as PaddedPlaintext is guaranteed to have length padded bytes");
-
-    let len =
-        u32::from_be_bytes(len_bytes.try_into().expect("prefix slice must be 4 bytes")) as usize;
-    if len > MAX_CONTENT_LEN || len > payload.len() {
+    let len = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    if len > MAX_CONTENT_LEN || len > bytes.len() - PREFIX_LEN {
         return Err(anyhow::anyhow!("Content too large to unpad"));
     }
 
     // Check that the padding is all zeros after the content.
-    let (content, padding) = payload.split_at_checked(len).expect(
-        "content splitting should not fail as the split value was checked to be in range",
-    );
-    for &byte in padding {
-        if byte != 0 {
+    for i in PREFIX_LEN + len..bytes.len() {
+        if bytes[i] != 0 {
             return Err(anyhow::anyhow!("Invalid zero padding"));
         }
     }
-    Ok(content)
+    Ok(&bytes[PREFIX_LEN..PREFIX_LEN + len])
 }
