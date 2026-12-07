@@ -172,8 +172,93 @@ def client.plaintext.padding.MAX_CONTENT_LEN : RustM Std.Usize := do
   let i ← client.plaintext.padding.LEN
   i - client.plaintext.padding.PREFIX_LEN
 
+/-- [securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{impl core::ops::function::Fn<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{closure}<'_0, '_1, '_2>}::call]:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 20:20-23:1 -/
+def
+  client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnTupleUsizeProp.call
+  (c : client.plaintext.padding.__1.ensures.closure) (tupled_args : Std.Usize)
+  :
+  RustM hax_lib_1.prop.Prop
+  := do
+  let (s, v) := c
+  let i ← core.slice.Slice.len s
+  let i1 ← client.plaintext.padding.PREFIX_LEN + i
+  if i1 <= tupled_args
+  then
+    let i2 ← client.plaintext.padding.LEN
+    if tupled_args < i2
+    then
+      let i3 ←
+        alloc.vec.Vec.Insts.CoreOpsIndexIndex.index
+          (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT Std.U8) v
+          tupled_args
+      hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.from (i3 = 0#u8)
+    else hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.from true
+  else hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.from true
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{impl core::ops::function::FnMut<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{closure}<'_0, '_1, '_2>}::call_mut]:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 20:20-23:1 -/
+def
+  client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp.call_mut
+  (state : client.plaintext.padding.__1.ensures.closure) (args : Std.Usize) :
+  RustM (hax_lib_1.prop.Prop × client.plaintext.padding.__1.ensures.closure)
+  := do
+  let p ←
+    client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnTupleUsizeProp.call
+      state args
+  ok (p, state)
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{impl core::ops::function::FnOnce<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{closure}<'_0, '_1, '_2>}::call_once]:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 20:20-23:1 -/
+def
+  client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeProp.call_once
+  (c : client.plaintext.padding.__1.ensures.closure) (i : Std.Usize) :
+  RustM hax_lib_1.prop.Prop
+  := do
+  let (p, _) ←
+    client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp.call_mut
+      c i
+  ok p
+
+/-- Trait implementation: [securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{impl core::ops::function::FnOnce<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{closure}<'_0, '_1, '_2>}]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 20:20-23:1 -/
+@[reducible]
+def
+  client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeProp
+  : core.ops.function.FnOnce client.plaintext.padding.__1.ensures.closure
+  Std.Usize hax_lib_1.prop.Prop := {
+  call_once :=
+    client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeProp.call_once
+}
+
+/-- Trait implementation: [securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{impl core::ops::function::FnMut<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{closure}<'_0, '_1, '_2>}]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 20:20-23:1 -/
+@[reducible]
+def
+  client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp
+  : core.ops.function.FnMut client.plaintext.padding.__1.ensures.closure
+  Std.Usize hax_lib_1.prop.Prop := {
+  FnOnceInst :=
+    client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeProp
+  call_mut :=
+    client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp.call_mut
+}
+
+/-- Trait implementation: [securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{impl core::ops::function::Fn<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#1::ensures::{closure}<'_0, '_1, '_2>}]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 20:20-23:1 -/
+@[reducible]
+def
+  client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnTupleUsizeProp
+  : core.ops.function.Fn client.plaintext.padding.__1.ensures.closure Std.Usize
+  hax_lib_1.prop.Prop := {
+  FnMutInst :=
+    client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp
+  call :=
+    client.plaintext.padding.__1.ensures.closure.Insts.CoreOpsFunctionFnTupleUsizeProp.call
+}
+
 /-- [securedrop_protocol_minimal::client::plaintext::padding::pad_bytes]:
-    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 10:0-16:1 -/
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 24:0-30:1 -/
 def client.plaintext.padding.pad_bytes
   (content : Slice Std.U8) : RustM (alloc.vec.Vec Std.U8) := do
   let i ← client.plaintext.padding.LEN
@@ -188,8 +273,89 @@ def client.plaintext.padding.pad_bytes
     alloc.vec.Vec.extend_from_slice core.U8.Insts.CoreCloneClone out1 content
   alloc.vec.Vec.resize core.U8.Insts.CoreCloneClone out2 i 0#u8
 
+/-- [securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{impl core::ops::function::Fn<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{closure}<'_0, '_1, '_2, '_3>}::call]:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 36:38-39:5 -/
+def
+  client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnTupleUsizeProp.call
+  (c : client.plaintext.padding.__3.ensures.closure) (tupled_args : Std.Usize)
+  :
+  RustM hax_lib_1.prop.Prop
+  := do
+  let (i, s) := c
+  let i1 ← client.plaintext.padding.PREFIX_LEN + i
+  if i1 <= tupled_args
+  then
+    let i2 ← client.plaintext.padding.LEN
+    if tupled_args < i2
+    then
+      let i3 ← Slice.index_usize s tupled_args
+      hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.from (i3 = 0#u8)
+    else hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.from true
+  else hax_lib.hax_lib_1.prop.Prop.Insts.CoreConvertFromBool.from true
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{impl core::ops::function::FnMut<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{closure}<'_0, '_1, '_2, '_3>}::call_mut]:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 36:38-39:5 -/
+def
+  client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp.call_mut
+  (state : client.plaintext.padding.__3.ensures.closure) (args : Std.Usize) :
+  RustM (hax_lib_1.prop.Prop × client.plaintext.padding.__3.ensures.closure)
+  := do
+  let p ←
+    client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnTupleUsizeProp.call
+      state args
+  ok (p, state)
+
+/-- [securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{impl core::ops::function::FnOnce<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{closure}<'_0, '_1, '_2, '_3>}::call_once]:
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 36:38-39:5 -/
+def
+  client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeProp.call_once
+  (c : client.plaintext.padding.__3.ensures.closure) (i : Std.Usize) :
+  RustM hax_lib_1.prop.Prop
+  := do
+  let (p, _) ←
+    client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp.call_mut
+      c i
+  ok p
+
+/-- Trait implementation: [securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{impl core::ops::function::FnOnce<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{closure}<'_0, '_1, '_2, '_3>}]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 36:38-39:5 -/
+@[reducible]
+def
+  client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeProp
+  : core.ops.function.FnOnce client.plaintext.padding.__3.ensures.closure
+  Std.Usize hax_lib_1.prop.Prop := {
+  call_once :=
+    client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeProp.call_once
+}
+
+/-- Trait implementation: [securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{impl core::ops::function::FnMut<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{closure}<'_0, '_1, '_2, '_3>}]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 36:38-39:5 -/
+@[reducible]
+def
+  client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp
+  : core.ops.function.FnMut client.plaintext.padding.__3.ensures.closure
+  Std.Usize hax_lib_1.prop.Prop := {
+  FnOnceInst :=
+    client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeProp
+  call_mut :=
+    client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp.call_mut
+}
+
+/-- Trait implementation: [securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{impl core::ops::function::Fn<(usize,), hax_lib#1::prop::Prop> for securedrop_protocol_minimal::client::plaintext::padding::_#3::ensures::{closure}<'_0, '_1, '_2, '_3>}]
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 36:38-39:5 -/
+@[reducible]
+def
+  client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnTupleUsizeProp
+  : core.ops.function.Fn client.plaintext.padding.__3.ensures.closure Std.Usize
+  hax_lib_1.prop.Prop := {
+  FnMutInst :=
+    client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnMutTupleUsizeProp
+  call :=
+    client.plaintext.padding.__3.ensures.closure.Insts.CoreOpsFunctionFnTupleUsizeProp.call
+}
+
 /-- [securedrop_protocol_minimal::client::plaintext::padding::unpad_bytes]: loop body 0:
-    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 31:4-37:1 -/
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 66:4-72:1 -/
 @[rust_loop_body]
 def client.plaintext.padding.unpad_bytes_loop.body
   (bytes : Slice Std.U8) (len : Std.Usize)
@@ -220,7 +386,7 @@ def client.plaintext.padding.unpad_bytes_loop.body
     else ok (cont iter1)
 
 /-- [securedrop_protocol_minimal::client::plaintext::padding::unpad_bytes]: loop 0:
-    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 31:4-37:1 -/
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 66:4-72:1 -/
 @[rust_loop]
 def client.plaintext.padding.unpad_bytes_loop
   (iter : core.ops.range.Range Std.Usize) (bytes : Slice Std.U8)
@@ -233,7 +399,7 @@ def client.plaintext.padding.unpad_bytes_loop
     iter
 
 /-- [securedrop_protocol_minimal::client::plaintext::padding::unpad_bytes]:
-    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 18:0-37:1 -/
+    Source: 'protocol-minimal/src/client/plaintext/padding.rs', lines 53:0-72:1 -/
 def client.plaintext.padding.unpad_bytes
   (bytes : Slice Std.U8) :
   RustM (core.result.Result (Slice Std.U8) anyhow.Error)
