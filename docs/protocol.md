@@ -611,27 +611,40 @@ check against $vk_{FPF}^{sig}$ below passes if it succeeds under any pinned key.
 
 Then at each party's current time `t`:
 
-| Sender                                                                                                                                                            |                                 | Server                                                                                                                                |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-|                                                                                                                                                                   | $\longrightarrow$ `RequestKeys` |                                                                                                                                       |
-|                                                                                                                                                                   |                                 | $`roster \gets \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)\}`$ for all $J$                           |
-|                                                                                                                                                                   |                                 | $`pks \gets \emptyset`$                                                                                                               |
-|                                                                                                                                                                   |                                 | For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random |
-|                                                                                                                                                                   |                                 | $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]                          |
-|                                                                                                                                                                   | $`roster, pks \longleftarrow`$  |                                                                                                                                       |
-| If $`\sigma_{FPF}^{NR} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort                  |                                 |                                                                                                                                       |
-| $`seen_{roster}, seen_{pks} \gets \emptyset`$                                                                                                                     |                                 |                                                                                                                                       |
-| $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:                                                                |                                 |                                                                                                                                       |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort                         |                                 |                                                                                                                                       |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort                              |                                 |                                                                                                                                       |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$                                |                                 |                                                                                                                                       |
-| $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:                                                                    |                                 |                                                                                                                                       |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`vk_J^{sig} \notin roster_{active}`$: abort                                                                                           |                                 |                                                                                                                                       |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$                                         |                                 |                                                                                                                                       |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort |                                 |                                                                                                                                       |
-| &nbsp;&nbsp;&nbsp;&nbsp;If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J, i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort                                     |                                 |                                                                                                                                       |
+| Sender                                             |                                 | Server                                             |
+| -------------------------------------------------- | ------------------------------- | -------------------------------------------------- |
+|                                                    | $\longrightarrow$ `RequestKeys` |                                                    |
+|                                                    |                                 | [Select keys](#server-select-keys) $`roster, pks`$ |
+|                                                    | $`roster, pks \longleftarrow`$  |                                                    |
+| [Verify keys](#sender-verify-keys) $`roster, pks`$ |                                 |                                                    |
+
+##### Server: select keys
+
+On `RequestKeys`, the server:
+
+1. $`roster \gets \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)\}`$ for all $J$
+2. $`pks \gets \emptyset`$
+3. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
+4. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
+5. Sends $`roster, pks`$ to the sender
 
 **Key unavailability**: If $`(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e = \text{Epoch}(t)), \sigma_{J,i}`$ is unavailable for $`J`$ at time $`t`$, $`J`$ is skipped (no "key of last resort" approach).
+
+##### Sender: verify keys
+
+On receiving $`roster, pks`$, the sender:
+
+1. If $`\sigma_{FPF}^{NR} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
+2. $`seen_{roster}, seen_{pks} \gets \emptyset`$
+3. $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:
+   1. If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort
+   2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
+   3. If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$
+4. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
+   1. If $`vk_J^{sig} \notin roster_{active}`$: abort
+   2. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
+   3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
+   4. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J, i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
 
 #### Protocol Step 6: Sender submits a message
 
