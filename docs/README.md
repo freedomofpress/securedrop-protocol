@@ -92,6 +92,8 @@ One mitigation for behavioural analysis is the introduction of decoy traffic, wh
 
 Without traditional accounts, it might be easy to flood the service with [too many messages][MAX_MESSAGES] or fetch requests that would be heavy on the server CPU. Depending on the individual _Newsroom_'s previous issues and threat model, classic rate-limiting techniques such as proof of work or captchas (even though we truly dislike them) could mitigate the issue.
 
+Once the server database contains `MAX_MESSAGES`, it will reject further submissions. Thus, a flood of messages can also deny service to legitimate senders. Deployments can alert administrators when the number of stored messages reaches a threshold well below `MAX_MESSAGES` so that admins can intervene. Admins can for example have all journalists fetch their messages and then reset the message store.
+
 By analogy to the [key-exhaustion DoS vector][key exhaustion], one mitigation for this problem is the use of synchronized rounds. This is not an option for this protocol, as discussed in "Related Work" (§3) of [Berra et al. (2026)][berra-2026].
 
 ### Message Observability
