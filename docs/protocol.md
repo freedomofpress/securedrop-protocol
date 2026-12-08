@@ -746,6 +746,9 @@ For message $m$, the sender:
 
 The server MUST reject a submission if its $database$ has reached `MAX_MESSAGES` messages.
 
+> [!NOTE]
+> Rejecting submissions reveals that the server is at or near `MAX_MESSAGES`. This is accepted because the alternative could result in loss of a legitimate source message.
+
 Upon receipt of the message ciphertext, metadata ciphertext, and message delivery hint, the server MUST generate:
 
 - A message ID uniformly at random
