@@ -714,24 +714,28 @@ The final message payload to the server includes: each ciphertext; the encapsula
 
 Then, for some message $m$, and $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$:
 
-| Sender                                                                                                                                                                                                                 |                                 | Server                                         |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------- |
-| $`rcpts \gets \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch}) : (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, \_) \in pks, (vk_J^{sig}, pk_J^{fetch}, \_, \_, \_, \_) \in roster_{active} \}`$ |                                 |                                                |
-| **Reply case:** A journalist $J$ replaces their own entry, holding key bundle $i$, with the key bundle and fetching key of the source $R$ to whom they are replying:                                                   |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`rcpts \gets rcpts \setminus \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch})\}`$                                                                                                        |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$                                                                                                                         |                                 |                                                |
-| $`\forall (pk_{R,i}^{APKE}, pk_{R,i}^{PKE}, pk_{R,i}^{fetch}) \in rcpts`$:                                                                                                                                             |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`pt \gets \text{Pad}(pk_S^{fetch} \Vert pk_S^{PKE} \Vert m)`$                                                                                                                                 |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, pk_{R,i}^{fetch})`$ (see note)                                                                                  |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, pk_S^{APKE}, -, -)`$                                                                                                                        |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`C_S \gets (ct^{APKE}, ct^{PKE})`$                                                                                                                                                            |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`(x, X) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]                                                                                                                                           |                                 |                                                |
-| &nbsp;&nbsp;&nbsp;&nbsp;$`Z \gets \text{Ristretto255.DH}(x, pk_{R,i}^{fetch})`$                                                                                                                                        |                                 |                                                |
-|                                                                                                                                                                                                                        | $`\longrightarrow (C_S, X, Z)`$ |                                                |
-|                                                                                                                                                                                                                        |                                 | $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$ |
-|                                                                                                                                                                                                                        |                                 | $`r \gets^{\$} \{\mu - w, \dots, \mu + w\}`$   |
-|                                                                                                                                                                                                                        |                                 | $`e_{exp} \gets \text{Epoch}(t) + r`$          |
-|                                                                                                                                                                                                                        |                                 | Store $(id, C_S, X, Z, e_{exp})$ in $database$ |
+| Sender                                         |                                 | Server                                           |
+| ---------------------------------------------- | ------------------------------- | ------------------------------------------------ |
+| [Encrypt message](#sender-encrypt-message) $m$ |                                 |                                                  |
+|                                                | $`\longrightarrow (C_S, X, Z)`$ |                                                  |
+|                                                |                                 | [Store message](#server-receipt) $`(C_S, X, Z)`$ |
+
+##### Sender: encrypt message
+
+For message $m$, the sender:
+
+1. $`rcpts \gets \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch}) : (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, \_) \in pks, (vk_J^{sig}, pk_J^{fetch}, \_, \_, \_, \_) \in roster_{active} \}`$
+2. **Reply case:** A journalist $J$ replaces their own entry, holding key bundle $i$, with the key bundle and fetching key of the source $R$ to whom they are replying:
+   1. $`rcpts \gets rcpts \setminus \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch})\}`$
+   2. $`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$
+3. $`\forall (pk_{R,i}^{APKE}, pk_{R,i}^{PKE}, pk_{R,i}^{fetch}) \in rcpts`$:
+   1. $`pt \gets \text{Pad}(pk_S^{fetch} \Vert pk_S^{PKE} \Vert m)`$
+   2. $`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, pk_{R,i}^{fetch})`$ (see note)
+   3. $`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, pk_S^{APKE}, -, -)`$
+   4. $`C_S \gets (ct^{APKE}, ct^{PKE})`$
+   5. $`(x, X) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]
+   6. $`Z \gets \text{Ristretto255.DH}(x, pk_{R,i}^{fetch})`$
+   7. Sends $`(C_S, X, Z)`$ to the server
 
 > [!NOTE]
 > $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of an encapsulated PQ secret, $`pk_{R,i}^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
@@ -744,6 +748,13 @@ Upon receipt of the message ciphertext, metadata ciphertext, and message deliver
 - An expiry epoch for fuzzy deletion
 
 The server computes the expiry epoch $`e_{exp} = \text{Epoch}(t) + r`$ by taking the epoch of the current time $t$ plus a random offset epoch $r$. The value $r$ is sampled from the discrete uniform distribution centered at `MESSAGE_EXPIRY_MEAN` with half width `MESSAGE_EXPIRY_HALF_WIDTH` (see [config]). Quantizing to epochs limits precision of the stored value and allows the server to run a scheduled job at that granularity. The server MUST delete a message once the current epoch passes the expiration epoch. The server MUST NOT store the submission time $t$.
+
+On receiving $`(C_S, X, Z)`$, the server:
+
+1. $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$
+2. $`r \gets^{\$} \{\mu - w, \dots, \mu + w\}`$
+3. $`e_{exp} \gets \text{Epoch}(t) + r`$
+4. Store $(id, C_S, X, Z, e_{exp})$ in $database$
 
 #### Protocol Step 7: Receiver fetches and decrypts messages
 
