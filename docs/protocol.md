@@ -588,12 +588,12 @@ the first sender.
 
 The server answers a sender's key request with:
 
-1. The [welcome bundle], including the [roster], is per-session, and the sender MAY cache it.
+1. The [welcome bundle], including the [roster].
 2. A valid short-lived [signed key bundle] for each journalist. See [Short-lived key exhaustion](./README.md#short-lived-key-exhaustion).
 
 At time $`t`$, the server MUST only serve bundles whose epoch equals $`\text{Epoch}(t)`$. It SHOULD delete expired bundles whose epoch is less than $`\text{Epoch}(t)`$. It MAY serve the same bundle to multiple senders during its valid epoch.
 
-A sender MUST verify the welcome bundle before use. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
+A sender MUST verify the welcome bundle and signed key bundles from the same response before use and MUST NOT combine signed key bundles from a welcome bundle cached from an earlier response. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
 signed key bundle with an _active_ journalist in the roster by $vk_J^{sig}$ and abort if
 any bundle maps to an expired or revoked entry or cannot be associated. The sender MUST validate that the epoch of the bundle is valid at the current time with its own configured allowable client `SKEW_c`. It MUST abort if more than one bundle is associated with the same active journalist `J`, which indicates server misbehavior.
 
