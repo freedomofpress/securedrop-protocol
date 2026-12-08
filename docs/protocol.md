@@ -593,6 +593,8 @@ The server answers a sender's key request with:
 
 At time $`t`$, the server MUST only serve bundles whose epoch equals $`\text{Epoch}(t)`$. It SHOULD delete expired bundles whose epoch is less than $`\text{Epoch}(t)`$. It MAY serve the same bundle to multiple senders during its valid epoch.
 
+If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST answer the key request with an error instead of providing the key bundles. This tells a sender that the server is not accepting messages prior to the sender composing a message.
+
 A sender MUST verify the welcome bundle and signed key bundles from the same response before use and MUST NOT combine a signed key bundle with a welcome bundle cached from an earlier response. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
 signed key bundle with an _active_ journalist in the roster by $vk_J^{sig}$ and abort if
 any bundle maps to an expired or revoked entry or cannot be associated. The sender MUST validate that the epoch of the bundle is valid at the current time with its own configured allowable client `SKEW_c`. It MUST abort if more than one bundle is associated with the same active journalist `J`, which indicates server misbehavior.
@@ -742,6 +744,8 @@ For message $m$, the sender:
 
 #### Server receipt
 
+The server MUST reject a submission if its $database$ has reached `MAX_MESSAGES` messages.
+
 Upon receipt of the message ciphertext, metadata ciphertext, and message delivery hint, the server MUST generate:
 
 - A message ID uniformly at random
@@ -751,10 +755,11 @@ The server computes the expiry epoch $`e_{exp} = \text{Epoch}(t) + r`$ by taking
 
 On receiving $`(C_S, X, Z)`$, the server:
 
-1. $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$
-2. $`r \gets^{\$} \{\mu - w, \dots, \mu + w\}`$
-3. $`e_{exp} \gets \text{Epoch}(t) + r`$
-4. Store $(id, C_S, X, Z, e_{exp})$ in $database$
+1. If `MAX_MESSAGES` stored: reject
+2. $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$
+3. $`r \gets^{\$} \{\mu - w, \dots, \mu + w\}`$
+4. $`e_{exp} \gets \text{Epoch}(t) + r`$
+5. Store $(id, C_S, X, Z, e_{exp})$ in $database$
 
 #### Protocol Step 7: Receiver fetches and decrypts messages
 
@@ -979,7 +984,7 @@ The following values are part of the protocol configuration:
 | `REPLENISHMENT`             | `14 epochs` (2 weeks) | server, journalist         | The number of future epochs for which a journalist can upload a bundle.                                                                                                                                                                                                                                                                                                                     |
 | `SKEW_nr`                   | `300 sec` (5 minutes) | server                     | The length, in seconds, of allowable clock skew between server and journalist when accepting uploaded bundles.                                                                                                                                                                                                                                                                              |
 | `SKEW_c`                    | `3600 sec` (1 hour)   | source, journalist         | The length, in seconds, of allowable clock skew between a sender and server when checking bundle validity.                                                                                                                                                                                                                                                                                  |
-| `MAX_MESSAGES`              | `500`                 | server                     | How many potential messages the server sends to each party when they try to fetch messages. This must be more than the messages in the database, otherwise we need to develop a mechanism to group messages adding some bits of metadata.                                                                                                                                                   |
+| `MAX_MESSAGES`              | `500`                 | server                     | The maximum number of messages the server can store, equal to the number of messages the server sends to each party when they try to fetch messages.                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_MEAN`       | `37 epochs`           | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`          | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
 | `ENVELOPE_LEN`              | `100,000 bytes`       | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
