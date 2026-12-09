@@ -626,9 +626,10 @@ On `RequestKeys`, the server:
 
 1. $`roster \gets \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)\}`$ for all $J$
 2. $`pks \gets \emptyset`$
-3. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
-4. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
-5. Sends $`roster, pks`$ to the sender
+3. If $`\lvert database \rvert + \lvert roster_{active} \rvert \leq \text{MAX\_MESSAGES}`$:
+   1. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
+   2. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
+4. Sends $`roster, pks`$ to the sender
 
 **Key unavailability**: If $`(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e = \text{Epoch}(t)), \sigma_{J,i}`$ is unavailable for $`J`$ at time $`t`$, $`J`$ is skipped (no "key of last resort" approach).
 
