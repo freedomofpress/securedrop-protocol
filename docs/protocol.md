@@ -267,15 +267,23 @@ FPF MUST manually verify the new $vk_{NR}^{sig}$ as if it were an initial enroll
 issues a new $\sigma_{FPF}^{NR}$. The old key does not authenticate the new one,
 so the same procedure is required for scheduled rotation, loss, and compromise.
 
-For a scheduled rotation, the newsroom also provides FPF an end epoch $e_{end}$ for the rotation period, and FPF SHOULD issue a rotation signature over the verification keys and end epoch $e_{end}$: $`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end})`$ (see [epoch format]). The newsroom MUST choose $`e_{end} \ge \text{MESSAGE\_EXPIRY\_MEAN} + \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$. FPF MUST verify that $`e_{end} \leq \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ (see [config]). Every message under the previous $NR$ will expire by the end of $e_{end}$. FPF MUST NOT issue $\sigma_{FPF}^{rot}$ after loss or compromise. A newsroom MUST NOT perform a scheduled rotation during a rotation period.
+For a scheduled rotation, FPF SHOULD also issue a rotation signature $\sigma_{FPF}^{rot}$ over the verification keys and the end of the rotation period. See [scheduled newsroom key rotation](#scheduled-newsroom-key-rotation). FPF MUST NOT issue $\sigma_{FPF}^{rot}$ after a loss or compromise. A newsroom MUST NOT perform a scheduled rotation during a rotation period.
 
 The newsroom MUST re-sign every [roster] entry under the new key, preserving
-each entry's status. The server MUST replace every $\sigma_{NR}^{J}$ in a single update, such that
+each entry's status. The server MUST replace $vk_{NR}^{sig}$, $\sigma_{FPF}^{NR}$, and every $\sigma_{NR}^{J}$ in a single update, such that
 each [roster] verifies under exactly one newsroom key. Journalist keys and their short-lived bundles are unchanged. The newsroom MUST immediately destroy any remaining copies of the previous signing key.
 
-During a scheduled rotation, the newsroom SHOULD publish both verification keys, $e_{end}$, and $\sigma_{FPF}^{rot}$ until the end of $e_{end}$ to allow source and message continuity. A rotation after loss or compromise ends any rotation period; the server MUST stop publishing $vk_{NR,prev}^{sig}$ and $\sigma_{FPF}^{rot}$.
+Rotation will change the [newsroom ID] $NR$, so sources will derive new keys. After a compromise, this makes source identities unlinkable across the rotation (e.g. if a compromised newsroom inserted a spurious journalist and tracked source public keys). Source identities before and after a scheduled rotation may optionally be linked with an application-level message that binds their new key to their previous key. See [fetch and decrypt flow] for how $NR_{prev}$ is used during a rotation period.
 
-Rotation will change the [newsroom ID] $NR$ so sources will derive new keys. After a compromise, this makes source identities unlinkable across the rotation (e.g. if a compromised newsroom inserted a spurious journalist and tracked source public keys). Source identities before and after the rotation may be optionally linked with an application-level message that binds their new key with their previous key. See [fetch and decrypt flow] for how $NR_{prev}$ is used during a rotation period.
+###### Scheduled newsroom key rotation
+
+The newsroom provides FPF a rotation period length $`e_{rot} = \text{MESSAGE\_EXPIRY\_MEAN} + \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$, after which every message under the previous $NR$ will expire. FPF MUST verify that $`e_{rot} \leq \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ (see [config]) and then issue a rotation signature over the verification keys and an end epoch computed at time $t$ with $`e_{end} = \text{Epoch}(t) + e_{rot} + \text{ROTATION\_DEPLOY\_BUFFER}`$ (see [config]). The newsroom MUST begin serving the new key within $`\text{ROTATION\_DEPLOY\_BUFFER}`$ epochs of FPF issuing $\sigma_{FPF}^{rot}$. The rotation signature is computed with
+
+$`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end})`$
+
+where $e_{end}$ is encoded per [epoch format].
+
+The newsroom SHOULD publish both verification keys, $e_{end}$, and $\sigma_{FPF}^{rot}$ until the end of epoch $e_{end}$ to allow source and message continuity. A rotation after a loss or compromise ends any rotation period; the server MUST stop publishing $vk_{NR,prev}^{sig}$ and $\sigma_{FPF}^{rot}$.
 
 #### Protocol Step 3: Journalist setup
 
@@ -1018,6 +1026,7 @@ The following values are part of the protocol configuration:
 | `MESSAGE_EXPIRY_MEAN`       | `37 epochs`           | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`          | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
 | `ENVELOPE_LEN`              | `100,000 bytes`       | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
+| `ROTATION_DEPLOY_BUFFER`    | `7 epochs`            | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
 
 The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source connections via Tor.
 
