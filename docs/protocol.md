@@ -126,7 +126,7 @@ Note over Journalist, Server: 3.2. Setup and periodic replenishment<br>of n sign
 end
 
 activate Source
-Note over Source: 4. Source key setup
+Note over Source, Server: 4. Source fetches welcome bundle<br>and derives keys
 alt Source → Journalist
 Note over Source, Server: 5. Sender fetches keys for m journalists<br>and verifies their authenticity
 Note over Source, Server: 6. Sender submits a message<br>(m copies)
@@ -256,17 +256,34 @@ The server MUST be deployed with the newsroom's verification key $vk_{NR}^{sig}$
 pinned. The server MAY be deployed with FPF's verification key $vk_{FPF}^{sig}$
 pinned.[^2]
 
+##### Newsroom ID
+
+The 32-byte newsroom ID is $`NR = \text{SHA-256}(\texttt{securedrop-nr-v1} \Vert vk_{NR}^{sig})`$ where $vk_{NR}^{sig}$ is the 32-byte public key encoding of the newsroom verification key. This value is computed directly by the server and clients and never sent over the wire. Its uniqueness binds messages, challenges, and source keys to a single newsroom instance to prevent cross-instance replay and linking. FPF's signature over $vk_{NR}^{sig}$ provides implicit authenticity over the newsroom ID.
+
 ##### Newsroom key rotation
 
 A newsroom rotates its signing key by re-executing [step 2] with a new keypair.
 FPF MUST manually verify the new $vk_{NR}^{sig}$ as if it were an initial enrollment and
 issues a new $\sigma_{FPF}^{NR}$. The old key does not authenticate the new one,
-so the same procedure applies to scheduled rotation, loss, and compromise.
+so the same procedure is required for scheduled rotation, loss, and compromise.
+
+For a scheduled rotation, FPF SHOULD also issue a rotation signature $\sigma_{FPF}^{rot}$ over the verification keys and the end of the rotation period. See [scheduled newsroom key rotation](#scheduled-newsroom-key-rotation). FPF MUST NOT issue $\sigma_{FPF}^{rot}$ after a loss or compromise. A newsroom MUST NOT perform a scheduled rotation during a rotation period.
 
 The newsroom MUST re-sign every [roster] entry under the new key, preserving
-each entry's status. The server MUST replace $vk_{NR}^{sig}$,
-$\sigma_{FPF}^{NR}$, and every $\sigma_{NR}^{J}$ in a single update, such that
-each [welcome bundle] verifies under exactly one newsroom key. The newsroom MUST destroy any remaining copies of the previous signing key. Journalist keys and their short-lived bundles are unchanged.
+each entry's status. The server MUST replace $vk_{NR}^{sig}$, $\sigma_{FPF}^{NR}$, and every $\sigma_{NR}^{J}$ in a single update, such that
+each [roster] verifies under exactly one newsroom key. Journalist keys and their short-lived bundles are unchanged. The newsroom MUST immediately destroy any remaining copies of the previous signing key.
+
+Rotation will change the [newsroom ID] $NR$, so sources will derive new keys. After a compromise, this makes source identities unlinkable across the rotation (e.g. if a compromised newsroom inserted a spurious journalist and tracked source public keys). Source identities before and after a scheduled rotation may optionally be linked with an application-level message that binds their new key to their previous key. See [fetch and decrypt flow] for how $NR_{prev}$ is used during a rotation period.
+
+###### Scheduled newsroom key rotation
+
+The newsroom provides FPF a rotation period length $`e_{rot} = \text{MESSAGE\_EXPIRY\_MEAN} + \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$, after which every message under the previous $NR$ will expire. FPF MUST verify that $`e_{rot} \leq \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ (see [config]) and then issue a rotation signature over the verification keys and an end epoch computed at time $t$ with $`e_{end} = \text{Epoch}(t) + e_{rot} + \text{ROTATION\_DEPLOY\_BUFFER}`$ (see [config]). The newsroom MUST begin serving the new key within $`\text{ROTATION\_DEPLOY\_BUFFER}`$ epochs of FPF issuing $\sigma_{FPF}^{rot}$. The rotation signature is computed with
+
+$`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end})`$
+
+where $e_{end}$ is encoded per [epoch format].
+
+The newsroom SHOULD publish both verification keys, $e_{end}$, and $\sigma_{FPF}^{rot}$ until the end of epoch $e_{end}$ to allow source and message continuity. A rotation after a loss or compromise ends any rotation period; the server MUST stop publishing $vk_{NR,prev}^{sig}$ and $\sigma_{FPF}^{rot}$.
 
 #### Protocol Step 3: Journalist setup
 
@@ -274,7 +291,7 @@ each [welcome bundle] verifies under exactly one newsroom key. The newsroom MUST
 
 <!-- Figure 2 as of b1e4d41 -->
 
-Each journalist generates three long-term keypairs: a signing keypair, an SD-APKE keypair for message encryption (outgoing), and a fetching keypair. The journalist signs their SD-APKE and fetching public keys with their new signing key and sends the public keys to the newsroom along with the signature and verification key.
+Each journalist generates three long-term keypairs: a signing keypair, an SD-APKE keypair for message encryption (outgoing), and a fetching keypair. Journalists MUST NOT reuse long-term keys across instances. The journalist signs their SD-APKE and fetching public keys with their new signing key and sends the public keys to the newsroom along with the signature and verification key.
 
 The newsroom manually verifies the journalist's verification key (out of band),
 then signs it with active status using the newsroom signing key to produce $\sigma_{NR}^{J}$. The
@@ -362,6 +379,8 @@ The server MUST remove stored short-lived bundles associated with the journalist
 
 #### Protocol Step 4: Source key setup
 
+Before deriving keys, a source MUST fetch the [welcome bundle] and verify it as specified in [step 5] to compute the $NR$ from the verified $vk_{NR}^{sig}$ (see [newsroom id]).
+
 To begin each session, a source MUST enter (on their first visit) or reenter
 (on a subsequent visit) a $passphrase$ encoded as a 12-word [BIP39] mnemonic.
 The mnemonic encodes 128 bits of entropy plus a 4-bit checksum carried in the
@@ -373,21 +392,24 @@ The 16-byte BIP39 entropy is used directly as the master key $mk$. From $mk$,
 four private keys are derived using a domain-separated KDF,
 instantiated as [HKDF-SHA256][RFC 5869] with $mk$ as the input keying material,
 the fixed ASCII application-specific salt `securedrop-source-v1` as
-the `salt` parameter, the per-key label below as the `info` parameter, and an
+the `salt` parameter, the per-key label below concatenated with $NR$ (see [newsroom id]) as the `info` parameter, and an
 output length of $n$ bits as required by each consumer:
 
 - 256 bits for $sk_S^{APKE}(\text{DH})$ and $sk_S^{PKE}$
 - 512 bits for $sk_S^{fetch}$ and $sk_S^{APKE}(\text{ML-KEM})$
 
-All source keys are long-term and fully determined by the passphrase.
+All source keys are long-term, fully determined by the passphrase, and unlinkable across different newsrooms.
 
-| Source                                                                            |
-| --------------------------------------------------------------------------------- |
-| $`mk \gets \text{BIP39.Entropy}(passphrase)`$                                     |
-| $`sk_S^{fetch} \gets \text{KDF}(mk, \texttt{sourcefetchkey})`$                    |
-| $`sk_S^{APKE}(\text{DH}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-dh})`$        |
-| $`sk_S^{APKE}(\text{ML-KEM}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-mlkem})`$ |
-| $`sk_S^{PKE} \gets \text{KDF}(mk, \texttt{sourcePKEkey})`$                        |
+| Source                                                                                      |
+| ------------------------------------------------------------------------------------------- |
+| $`roster, \_ \gets \texttt{RequestKeys}()`$; verify per [step 5]                            |
+| $`NR \gets \text{SHA-256}(\texttt{securedrop-nr-v1} \Vert vk_{NR}^{sig})`$                  |
+| $`mk \gets \text{BIP39.Entropy}(passphrase)`$                                               |
+| $`sk_S^{fetch} \gets \text{KDF}(mk, \texttt{sourcefetchkey} \Vert NR)`$                     |
+| $`sk_S^{APKE}(\text{DH}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-dh} \Vert NR)`$         |
+| $`sk_S^{APKE}(\text{ML-KEM}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-mlkem} \Vert NR)`$  |
+| $`sk_S^{PKE} \gets \text{KDF}(mk, \texttt{sourcePKEkey} \Vert NR)`$                         |
+| If $NR_{prev}$ exists, compute $sk_{S,prev}^{fetch}, sk_{S,prev}^{APKE}, sk_{S,prev}^{PKE}$ |
 
 $\text{BIP39.Entropy}()$ parses the mnemonic and returns the 16-byte entropy, or
 returns $\bot$ if the checksum fails to verify.
@@ -526,7 +548,7 @@ HPKE decryption will fail unless sender and receiver use the same values for all
 
 This `info` parameter is greater than 64 bytes. Implementors MUST ensure that the HPKE implementation and the underlying AEAD support a sufficiently long `info` parameter, or implement a modification to the protocol that hashes the concatenated values to the supported `info` length.
 
-**Why this `info` parameter?** Via the `info` parameter, the sender binds material to the SD-APKE ciphertext:
+**Why this `info` parameter?** Via the `info` parameter (and the associated data `ad` for the newsroom ID), the sender binds material to the SD-APKE ciphertext:
 
 | Component                                  | Purpose                              | How transmitted                                                                            | Where authenticated                              | Authentication prevents?                   |
 | ------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------ |
@@ -534,6 +556,7 @@ This `info` parameter is greater than 64 bytes. Implementors MUST ensure that th
 | Sender $pk_S^{APKE}$                       | Sender authentication                | Inside SD-PKE ct (SD-APKE.DH-AKEM via underlying AEAD, SD-APKE.MLKEM **unauthenticated.**) | **Commit to in `info`**                          | Forged sender                              |
 | Receiver fetch pubkey                      | Send to intended recipient           | Not transmitted, but DH share used in message hint                                         | **Commit to in `info`**                          | Ciphertext relay/hint swap by impersonator |
 | PSK ciphertext (`c2`)                      | Receiver runs `Decap()` to learn PSK | Transmitted in message envelope (unauthenticated)                                          | **Commit to in `info`**                          | [Re-encaps attacks][re-encaps]             |
+| Newsroom ID $NR$                           | Bind to the newsroom instance        | Not transmitted, computed from $vk_{NR}^{sig}$                                             | **Pass as AEAD `ad`**                            | Cross-instance ciphertext replay           |
 
 > [!NOTE]
 > Although the DH-AKEM portion of `pkS` is already implicitly authenticated by its use in the [DH-AKEM construction][RFC 9180 §4.1], the entire `pkS` is attached for clarity, parity with formal verification methods that treat the combined key as an opaque type, and ease of future drop-in replacement if a suitable PQ-authenticated construction to replace SD-APKE emerges.
@@ -601,13 +624,18 @@ Let $roster$ be the [roster] containing the set of entries $(vk_J^{sig}, pk_J^{f
 
 Given:
 
-|                     | Anyone           |
-| ------------------- | ---------------- |
-| Pinned in client    | $vk_{FPF}^{sig}$ |
-| Published by server | $vk_{NR}^{sig}$  |
+|                                | Anyone                                                |
+| ------------------------------ | ----------------------------------------------------- |
+| Pinned in client               | $vk_{FPF}^{sig}$                                      |
+| Published by server            | $vk_{NR}^{sig}$                                       |
+| Published by server (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
+| Computed by client             | $NR$                                                  |
+| Computed by client (optional)  | $NR_{prev}$                                           |
 
 If more than one FPF verification key is pinned (see [FPF key rotation]), the
 check against $vk_{FPF}^{sig}$ below passes if it succeeds under any pinned key.
+
+The client computes $NR$ from the verified $vk_{NR}^{sig}$. It MUST NOT accept an $NR$ from the server. During a scheduled rotation, a client MUST also compute the previous newsroom ID $NR_{prev}$ after verifying $\sigma_{FPF}^{rot}$ and $e_{end}$. This is only used to derive old source keys and for trial ciphertext decryption.
 
 Then at each party's current time `t`:
 
@@ -635,12 +663,14 @@ On `RequestKeys`, the server:
 On receiving $`roster, pks`$, the sender:
 
 1. If $`\sigma_{FPF}^{NR} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
-2. $`seen_{roster}, seen_{pks} \gets \emptyset`$
-3. $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:
+2. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end}, \sigma_{FPF}^{rot}) = 0`$: abort
+3. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{Epoch}(t - \text{SKEW}_c) > e_{end}`$: set $`vk_{NR,prev}^{sig} \gets \bot`$
+4. $`seen_{roster}, seen_{pks} \gets \emptyset`$
+5. $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:
    1. If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort
    2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
    3. If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$
-4. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
+6. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
    1. If $`vk_J^{sig} \notin roster_{active}`$: abort
    2. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
    3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
@@ -654,6 +684,8 @@ For each recipient, a sender produces a message ciphertext (SD-APKE ciphertext),
 
 A sender knows their own keys, the newsroom's verification key $vk_{NR}^{sig}$, the verified $roster$, and
 the $pks$ they previously [fetched] containing active journalists' short-lived keys. The short-lived $pks$ epoch MUST be valid at the time the sender submits the message.
+
+The sender MUST use the current [newsroom id] $NR$ as the SD-APKE associated data.
 
 In addition, in the **reply case,** if the sender is a journalist replying to a
 source, they also already know their recipient's keys without further
@@ -772,7 +804,7 @@ Challenge encryption protects each message ID using a symmetric key derived from
 
 - The canonical ristretto255 encoding of the shared three party DH secret constructed from the message’s delivery hint and a fresh per-message DH share as the input key material
 - The fixed ASCII application-specific salt `securedrop-challenge-v1` as the `salt` parameter
-- The newsroom ID at the `info` parameter
+- The [newsroom id] at the `info` parameter
 - An output length `n` for the underlying AEAD keying material
 
 The server uses the KDF derived key to encrypt the message ID with AEAD, and sets the resulting ciphertext data as `eid_k`.
@@ -784,21 +816,23 @@ The server returns a fixed number of challenge pairs with the encryption ID and 
 A receiver knows their own keys, the newsroom's verification key $vk_{NR}^{sig}$, and
 the $roster$ and $pks$ they previously [fetched].
 
-|                                | Source              | Journalist                  |
-| ------------------------------ | ------------------- | --------------------------- |
-| Published by server            | $vk_{NR}^{sig}$     | $vk_{NR}^{sig}$             |
-| Holds                          | $pk_R^{APKE}$       | $pk_{R,i}^{APKE} \forall i$ |
-|                                | $pk_R^{PKE}$        | $pk_{R,i}^{PKE} \forall i$  |
-|                                | $pk_R^{fetch}$      | $pk_R^{fetch}$              |
-|                                | $sk_R^{APKE}$       | $sk_{R,i}^{APKE} \forall i$ |
-|                                | $sk_R^{PKE}$        | $sk_{R,i}^{PKE} \forall i$  |
-|                                | $sk_R^{fetch}$      | $sk_R^{fetch}$              |
-| [Fetched][fetched] for all $J$ | $pk_{J,i}^{APKE_E}$ | $pk_{J,i}^{APKE_E}$         |
-|                                | $pk_{J,i}^{PKE_E}$  | $pk_{J,i}^{PKE_E}$          |
-|                                | $pk_J^{fetch}$      | $pk_J^{fetch}$              |
-|                                | $pk_J^{APKE}$       | $pk_J^{APKE}$               |
+|                                | Source                                                                            | Journalist                  |
+| ------------------------------ | --------------------------------------------------------------------------------- | --------------------------- |
+| Published by server            | $vk_{NR}^{sig}$                                                                   | $vk_{NR}^{sig}$             |
+| Published by server (optional) | $vk_{NR,prev}^{sig}$                                                              | $vk_{NR,prev}^{sig}$        |
+| Holds                          | $pk_R^{APKE}$                                                                     | $pk_{R,i}^{APKE} \forall i$ |
+|                                | $pk_R^{PKE}$                                                                      | $pk_{R,i}^{PKE} \forall i$  |
+|                                | $pk_R^{fetch}$                                                                    | $pk_R^{fetch}$              |
+|                                | $sk_R^{APKE}$                                                                     | $sk_{R,i}^{APKE} \forall i$ |
+|                                | $sk_R^{PKE}$                                                                      | $sk_{R,i}^{PKE} \forall i$  |
+|                                | $sk_R^{fetch}$                                                                    | $sk_R^{fetch}$              |
+| Holds (rotation period)        | $sk_{R,prev}^{fetch}, pk_{R,prev}^{fetch}, sk_{R,prev}^{PKE}, sk_{R,prev}^{APKE}$ |                             |
+| [Fetched][fetched] for all $J$ | $pk_{J,i}^{APKE_E}$                                                               | $pk_{J,i}^{APKE_E}$         |
+|                                | $pk_{J,i}^{PKE_E}$                                                                | $pk_{J,i}^{PKE_E}$          |
+|                                | $pk_J^{fetch}$                                                                    | $pk_J^{fetch}$              |
+|                                | $pk_J^{APKE}$                                                                     | $pk_J^{APKE}$               |
 
-For some newsroom $NR$:
+Let $`N \gets (NR)`$ and $SK \gets (sk_R^{fetch})$. If the receiver computed $NR_{prev}$ in [step 5], set $`N \gets (NR,NR_{prev})`$ and, for a source, $SK \gets (sk_R^{fetch}, sk_{R,prev}^{fetch})$.
 
 | Server                                                  |                                                | Receiver                                                       |
 | ------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
@@ -834,17 +868,19 @@ The receiver initializes $`fetched \gets \emptyset`$ before its first `RequestMe
 1. Sets $`cids \gets \emptyset`$
 2. $`\forall k \in [0, |challs| - 1]`$:
    1. $`(eid_k, Q_k) \gets challs[k]`$
-   2. $`tk_k \gets \text{KDF}(Q_k^{sk_R^{fetch}}, NR)`$
-   3. $`res_k \gets \text{AEAD.Dec}(tk_k, 0^{nl}, -, eid_k)`$ for length $nl$
-   4. If $res_k \neq \bot$: $`cids \gets cids \cup \{res_k\}`$
-3. $`tofetch \gets cids \setminus fetched`$
-4. If $`tofetch \neq \emptyset`$: sets $`cid \gets tofetch[0]`$ and sends $cid$ to the server
+   2. $`\forall sk \in SK`$:
+      1. $`tk_k \gets \text{KDF}(Q_k^{sk}, NR)`$
+      2. $`res_k \gets \text{AEAD.Dec}(tk_k, 0^{nl}, -, eid_k)`$ for length $nl$
+      3. If $res_k \neq \bot$: $`cids \gets cids \cup \{(res_k, sk)\}`$. break
+3. $`tofetch \gets \{(c, sk) \in cids : c \notin fetched\}`$
+4. If $`tofetch \neq \emptyset`$: sets $`(cid, sk_{cid}) \gets tofetch[0]`$ and sends $cid$ to the server
 
 ###### Receiver: decrypt message
 
 On receiving $`C_{S_k}`$, the receiver:
 
 1. $`(ct^{APKE}, ct^{PKE}) \gets C_{S_k}`$
+   - If source: select the key set $`(sk_R^{PKE}, sk_R^{APKE}, pk_R^{fetch})`$ derived with the same $NR$ as $`sk_{cid}`$.
 2. Recovers the sender's SD-APKE public key from the metadata ciphertext:
    - If source: $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
    - If journalist, then $\forall i$ key bundles:
@@ -852,11 +888,14 @@ On receiving $`C_{S_k}`$, the receiver:
      2. $`sk_R^{APKE} \gets sk_{R,i}^{APKE}`$
      3. $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
      4. If $pk_S^{APKE} \neq \bot$: break
-3. $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, NR, pk_R^{fetch})`$ (see note)
-4. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
-5. If source: if $`\nexists (\_, \_, pk_S^{APKE}, s, \_, \_) \in roster`$ with $s \in \{\texttt{active}, \texttt{expired}\}$: discard message
-6. $`fetched \gets fetched \cup \{cid\}`$
-7. If $`tofetch \setminus \{cid\} \neq \emptyset`$: repeat from `RequestMessages`
+3. Set $pt \gets \bot$, and $`\forall n \in N`$:
+   1. $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, n, pk_R^{fetch})`$ (see note)
+   2. If $pt \neq \bot$: break
+4. If $pt = \bot$, jump to step 7.
+5. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
+6. If source: if $`\nexists (\_, \_, pk_S^{APKE}, s, \_, \_) \in roster`$ with $s \in \{\texttt{active}, \texttt{expired}\}$: discard message, continue
+7. $`fetched \gets fetched \cup \{cid\}`$
+8. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
 
 > [!NOTE]
 > $\text{SD-APKE.AuthDec}()$ reconstructs the `info` parameter used by the sender by concatenating the PQ encapsulated shared secret, decrypted $`pk_S^{APKE}`$, and the receiver's own $`pk_R^{fetch}`$. See [info parameter][hpke info parameter].
@@ -883,7 +922,7 @@ Len: 32 + 32 + 32 + 1184 + 1 + 64 + 64 = 1409 bytes
 
 `SIGNATURE_BYTES || JOURNALIST_APKE_E_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_E_MLKEM_PUBKEY_BYTES || JOURNALIST_SHORT_TERM_PKE_PUBKEY_BYTES || epoch`
 
-where `epoch` is serialized as an unsigned 4 byte integer in little-endian.
+where `epoch` is serialized per [epoch format].
 
 Len: 64 + 32 + 1184 + 1216 + 4 = 2500 bytes
 
@@ -969,6 +1008,10 @@ where
 
 Len: 16 + 16 + 32 = 64 bytes * n challenges; server pads to fixed number of challenges
 
+#### Epoch format
+
+All epoch values are serialized as unsigned 4 byte integers in little-endian.
+
 ## Config
 
 The following values are part of the protocol configuration:
@@ -983,6 +1026,7 @@ The following values are part of the protocol configuration:
 | `MESSAGE_EXPIRY_MEAN`       | `37 epochs`           | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`          | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
 | `ENVELOPE_LEN`              | `100,000 bytes`       | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
+| `ROTATION_DEPLOY_BUFFER`    | `7 epochs`            | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
 
 The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source connections via Tor.
 
@@ -991,8 +1035,9 @@ The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source co
 ## Known limitations
 
 - The protocol does not currently include a specification for transferring attachments.
-- The signature $\sigma_{FPF}^{NR}$ over a rotated-out key does not expire and cannot be revoked, so rotation does not by itself prevent the holder of a compromised newsroom key from presenting a valid welcome bundle.
-- The relationship between the newsroom key and the server URL is not yet specified. https://github.com/freedomofpress/securedrop-protocol/issues/216
+- The signature $\sigma_{FPF}^{NR}$ over a rotated-out key does not expire and cannot be revoked, so rotation does not by itself prevent the holder of a compromised newsroom key from presenting a valid welcome bundle. Likewise, $\sigma_{FPF}^{rot}$ remains valid until $e_{end}$ even if the new key is compromised during the rotation period.
+- After a newsroom verification key loss or compromise, there is no rotation period. Sources cannot fetch or decrypt messages addressed to their previous keys, and sources are not linked across the rotation.
+- The relationship between the newsroom key and the server URL is not yet specified. https://github.com/freedomofpress/securedrop-protocol/issues/168
 - The protocol is not designed for scalability. There is a maximum number of messages that can be held by the server, constrained by the number of per-request challenges that the server can reasonably perform during message-fetching without unacceptable latency for users, particularly over Tor. See benchmarks for more information.
 - The use of HPKE's implicit authentication for message sending means that the protocol is vulnerable to [key compromise impersonation][RFC 9180 §9.1.1].
 - The protocol currently offers quantum-resistant message encryption, but not quantum-resistant message authentication or message-fetching.
@@ -1009,7 +1054,7 @@ hierarchy"][key hierarchy]):
 - A journalist's short-lived key bundles are generated during their
   initial setup and then periodically refreshed (see [step 3.2]) and [served to a sender][fetched]. A bundle is valid for exactly one epoch.
 
-- A source's permanent key bundle is derived from their passphrase (see [step
+- A source's permanent key bundle is derived from their passphrase and [newsroom id] (see [step
   4]) and included in each message they send to journalists.
 
 ### Roster
@@ -1027,6 +1072,8 @@ A journalist's [key bundle] and epoch, signed under their long-term signing key.
 ### Welcome bundle
 
 The newsroom's verification key, FPF's signature over it, and the [roster].
+
+During a rotation period, this will also include the previous newsroom verification key, the end epoch $e_{end}$, and FPF's rotation signature $\sigma_{FPF}^{rot}$.
 
 ## Appendix
 
@@ -1157,7 +1204,9 @@ insertion order.
 [changelog]: #changelog
 [decrypted]: #protocol-step-7-receiver-fetches-and-decrypts-messages
 [draft-pki]: ./draft-pki.md
+[epoch format]: #epoch-format
 [fetched]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
+[fetch and decrypt flow]: #fetch-and-decrypt-flow
 [fpf key rotation]: #fpf-key-rotation
 [glossary]: #glossary
 [hpke info parameter]: #hpke-info-parameter
@@ -1172,6 +1221,7 @@ insertion order.
 [messaging protocol]: #messaging-protocol
 [messaging protocol steps]: #messaging-protocol-steps
 [metadata ciphertext]: #metadata-ciphertext-sd-pke-ciphertext
+[newsroom id]: #newsroom-id
 [notation]: #notation
 [overview]: #overview
 [pskAPKE]: #pskapke-pre-shared-key-authenticated-pke
@@ -1185,6 +1235,7 @@ insertion order.
 [step 3.1]: #31-journalist-initial-key-setup
 [step 3.2]: #32-setup-and-periodic-replenishment-of-n-signed-key-bundles
 [step 4]: #protocol-step-4-source-key-setup
+[step 5]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
 [welcome bundle]: #welcome-bundle
 [config]: #config
 
