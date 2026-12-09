@@ -748,6 +748,10 @@ The server MUST reject a submission if its $database$ has reached `MAX_MESSAGES`
 
 > [!NOTE]
 > Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and omitting key bundles in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
+>
+> The check in [step 5][fetched] does not reserve capacity: senders who request keys concurrently may each be served key bundles when capacity is not available for all their messages. This may lead to a case
+> in which the server rejects the later submissions, possibly after storing only some of a sender's per-recipient ciphertexts.
+> This is accepted because concurrent submissions near `MAX_MESSAGES` are expected to be rare, the sender learns of the rejection, and storing messages beyond `MAX_MESSAGES` would leave them unable to be returned in the fixed-size response in [step 7][message-fetching].
 
 Upon receipt of the message ciphertext, metadata ciphertext, and message delivery hint, the server MUST generate:
 
