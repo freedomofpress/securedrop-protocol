@@ -616,6 +616,8 @@ The server answers a sender's key request with:
 
 At time $`t`$, the server MUST only serve bundles whose epoch equals $`\text{Epoch}(t)`$. It SHOULD delete expired bundles whose epoch is less than $`\text{Epoch}(t)`$. It MAY serve the same bundle to multiple senders during its valid epoch.
 
+If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST omit the signed key bundles from its answer to the key request. It still serves the [welcome bundle], which receivers need in [step 7][message-fetching]. A sender who receives no key bundles has no journalist recipients, as with key unavailability below, so they learn that they cannot send a message prior to composing one, rather than having it rejected at submission time. A sender (source or journalist) who receives no key bundles SHOULD NOT submit a message.
+
 A sender MUST verify the welcome bundle and signed key bundles from the same response before use and MUST NOT combine a signed key bundle with a welcome bundle cached from an earlier response. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
 signed key bundle with an _active_ journalist in the roster by $vk_J^{sig}$ and abort if
 any bundle maps to an expired or revoked entry or cannot be associated. The sender MUST validate that the epoch of the bundle is valid at the current time with its own configured allowable client `SKEW_c`. It MUST abort if more than one bundle is associated with the same active journalist `J`, which indicates server misbehavior.
@@ -652,9 +654,10 @@ On `RequestKeys`, the server:
 
 1. $`roster \gets \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)\}`$ for all $J$
 2. $`pks \gets \emptyset`$
-3. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
-4. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
-5. Sends $`roster, pks`$ to the sender
+3. If $`\lvert database \rvert + \lvert roster_{active} \rvert \leq \text{MAX\_MESSAGES}`$:
+   1. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
+   2. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
+4. Sends $`roster, pks`$ to the sender
 
 **Key unavailability**: If $`(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e = \text{Epoch}(t)), \sigma_{J,i}`$ is unavailable for $`J`$ at time $`t`$, $`J`$ is skipped (no "key of last resort" approach).
 
@@ -774,6 +777,15 @@ For message $m$, the sender:
 
 #### Server receipt
 
+The server MUST reject a submission if its $database$ has reached `MAX_MESSAGES` messages.
+
+> [!NOTE]
+> Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and omitting key bundles in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
+>
+> The check in [step 5][fetched] does not reserve capacity: senders who request keys concurrently may each be served key bundles when capacity is not available for all their messages. This may lead to a case
+> in which the server rejects the later submissions, possibly after storing only some of a sender's per-recipient ciphertexts.
+> This is accepted because concurrent submissions near `MAX_MESSAGES` are expected to be rare, the sender learns of the rejection, and storing messages beyond `MAX_MESSAGES` would leave them unable to be returned in the fixed-size response in [step 7][message-fetching].
+
 Upon receipt of the message ciphertext, metadata ciphertext, and message delivery hint, the server MUST generate:
 
 - A message ID uniformly at random
@@ -783,10 +795,11 @@ The server computes the expiry epoch $`e_{exp} = \text{Epoch}(t) + r`$ by taking
 
 On receiving $`(C_S, X, Z)`$, the server:
 
-1. $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$
-2. $`r \gets^{\$} \{\mu - w, \dots, \mu + w\}`$
-3. $`e_{exp} \gets \text{Epoch}(t) + r`$
-4. Store $(id, C_S, X, Z, e_{exp})$ in $database$
+1. If `MAX_MESSAGES` stored: reject
+2. $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$
+3. $`r \gets^{\$} \{\mu - w, \dots, \mu + w\}`$
+4. $`e_{exp} \gets \text{Epoch}(t) + r`$
+5. Store $(id, C_S, X, Z, e_{exp})$ in $database$
 
 #### Protocol Step 7: Receiver fetches and decrypts messages
 
@@ -1022,7 +1035,7 @@ The following values are part of the protocol configuration:
 | `REPLENISHMENT`             | `14 epochs` (2 weeks) | server, journalist         | The number of future epochs for which a journalist can upload a bundle.                                                                                                                                                                                                                                                                                                                     |
 | `SKEW_nr`                   | `300 sec` (5 minutes) | server                     | The length, in seconds, of allowable clock skew between server and journalist when accepting uploaded bundles.                                                                                                                                                                                                                                                                              |
 | `SKEW_c`                    | `3600 sec` (1 hour)   | source, journalist         | The length, in seconds, of allowable clock skew between a sender and server when checking bundle validity.                                                                                                                                                                                                                                                                                  |
-| `MAX_MESSAGES`              | `500`                 | server                     | How many potential messages the server sends to each party when they try to fetch messages. This must be more than the messages in the database, otherwise we need to develop a mechanism to group messages adding some bits of metadata.                                                                                                                                                   |
+| `MAX_MESSAGES`              | `500`                 | server                     | The maximum number of messages the server can store, equal to the number of challenges the server sends to each party when they try to fetch messages.                                                                                                                                                                                                                                      |
 | `MESSAGE_EXPIRY_MEAN`       | `37 epochs`           | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`          | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
 | `ENVELOPE_LEN`              | `100,000 bytes`       | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
