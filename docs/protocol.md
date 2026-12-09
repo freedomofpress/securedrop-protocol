@@ -267,7 +267,7 @@ FPF MUST manually verify the new $vk_{NR}^{sig}$ as if it were an initial enroll
 issues a new $\sigma_{FPF}^{NR}$. The old key does not authenticate the new one,
 so the same procedure is required for scheduled rotation, loss, and compromise.
 
-For a scheduled rotation, the newsroom also provides FPF an end epoch $e_{end}$ for the rotation period, and FPF SHOULD issue a rotation signature over the verification keys and end epoch $e_{end}$: $`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end})`$. The newsroom MUST choose $`e_{end} \ge e_{switch} + \text{MESSAGE\_EXPIRY\_MEAN} + \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$ where $e_{switch}$ is the epoch where the server begins to serve the new key. FPF MUST verify that $`e_{end} - e_{switch} <= \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ (see [config]). Every message under the previous $NR$ will expire by the end of $e_{end}$. FPF MUST NOT issue $\sigma_{FPF}^{rot}$ after loss or compromise. A newsroom MUST NOT perform a scheduled rotation during a rotation period.
+For a scheduled rotation, the newsroom also provides FPF an end epoch $e_{end}$ for the rotation period, and FPF SHOULD issue a rotation signature over the verification keys and end epoch $e_{end}$: $`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end})`$ (see [epoch format]). The newsroom MUST choose $`e_{end} \ge \text{MESSAGE\_EXPIRY\_MEAN} + \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$. FPF MUST verify that $`e_{end} \leq \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ (see [config]). Every message under the previous $NR$ will expire by the end of $e_{end}$. FPF MUST NOT issue $\sigma_{FPF}^{rot}$ after loss or compromise. A newsroom MUST NOT perform a scheduled rotation during a rotation period.
 
 The newsroom MUST re-sign every [roster] entry under the new key, preserving
 each entry's status. The server MUST replace every $\sigma_{NR}^{J}$ in a single update, such that
@@ -627,7 +627,7 @@ Given:
 If more than one FPF verification key is pinned (see [FPF key rotation]), the
 check against $vk_{FPF}^{sig}$ below passes if it succeeds under any pinned key.
 
-The client computes $NR$ from the verified $vk_{NR}^{sig}$. It MUST NOT accept an $NR$ from the server. During a scheduled rotation, a client SHOULD also compute the previous newsroom ID $NR_{prev}$ after verifying $\sigma_{FPF}^{rot}$ and $e_{end}$. This is only used to derive old source keys and for trial ciphertext decryption.
+The client computes $NR$ from the verified $vk_{NR}^{sig}$. It MUST NOT accept an $NR$ from the server. During a scheduled rotation, a client MUST also compute the previous newsroom ID $NR_{prev}$ after verifying $\sigma_{FPF}^{rot}$ and $e_{end}$. This is only used to derive old source keys and for trial ciphertext decryption.
 
 Then at each party's current time `t`:
 
@@ -914,7 +914,7 @@ Len: 32 + 32 + 32 + 1184 + 1 + 64 + 64 = 1409 bytes
 
 `SIGNATURE_BYTES || JOURNALIST_APKE_E_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_E_MLKEM_PUBKEY_BYTES || JOURNALIST_SHORT_TERM_PKE_PUBKEY_BYTES || epoch`
 
-where `epoch` is serialized as an unsigned 4 byte integer in little-endian.
+where `epoch` is serialized per [epoch format].
 
 Len: 64 + 32 + 1184 + 1216 + 4 = 2500 bytes
 
@@ -999,6 +999,10 @@ where
 - `Q_k` is a 32-byte Ristretto255 group element
 
 Len: 16 + 16 + 32 = 64 bytes * n challenges; server pads to fixed number of challenges
+
+#### Epoch format
+
+All epoch values are serialized as unsigned 4 byte integers in little-endian.
 
 ## Config
 
@@ -1191,6 +1195,7 @@ insertion order.
 [changelog]: #changelog
 [decrypted]: #protocol-step-7-receiver-fetches-and-decrypts-messages
 [draft-pki]: ./draft-pki.md
+[epoch format]: #epoch-format
 [fetched]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
 [fetch and decrypt flow]: #fetch-and-decrypt-flow
 [fpf key rotation]: #fpf-key-rotation
