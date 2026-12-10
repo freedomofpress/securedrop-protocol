@@ -98,7 +98,7 @@ By analogy to the [key-exhaustion DoS vector][key exhaustion], one mitigation fo
 
 ### Message Observability
 
-The public `requestMessages` endpoint must prevent a sender from observing whether a receiver has retrieved a particular message.
+The public `RequestMessages` endpoint must prevent a sender from observing whether a receiver has retrieved a particular message.
 
 Implementors must ensure that:
 
@@ -114,7 +114,7 @@ This provides fetch-result **unobservability**: a sender cannot determine from t
 
 Even with the measures in [Message Observability](#message-observability), a sender may still be able to recognize some of its messages in a challenge response.
 
-If the server uses a single scalar `r` to blind each challenge in `requestMessages`, a malicious sender can submit algebraically related group elements for the challenges. For example, if two messages submitted use `X_1 = [2]G` and `X_2 = [4]G`, then the corresponding challenges satisfy `Q_1 = [r]X_1` and `Q_2 = [r]X_2 = [2]Q_1`.
+If the server uses a single scalar `r` to blind each challenge in `RequestMessages`, a malicious sender can submit algebraically related group elements for the challenges. For example, if two messages submitted use `X_1 = [2]G` and `X_2 = [4]G`, then the corresponding challenges satisfy `Q_1 = [r]X_1` and `Q_2 = [r]X_2 = [2]Q_1`.
 
 After receiving the challenge list, the sender can identify which challenge entries correspond to its own messages.
 

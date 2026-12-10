@@ -37,6 +37,7 @@ consideration.
 
 - [Overview]
   - [Introduction]
+  - [API]
   - [Sequence diagram]
 - [Keys]
   - [Key hierarchy]
@@ -75,7 +76,7 @@ The terms **sender** and **recipient** are also used, more abstractly, to refer 
 
 The protocol has:
 
-- A limited, stateless, _unauthenticated_ public API (`requestKeys`, `sendMessage`, `requestMessages`, `getMessage`) used by all parties for message sending and retrieval
+- A limited, stateless, _unauthenticated_ public [API] (`RequestKeys`, `SendMessage`, `RequestMessages`, `GetMessage`) used by all parties for message sending and retrieval
 - A limited, authenticated administrator API, used by newsrooms to enroll and unenroll journalists
 - A limited, authenticated journalist API, used to replenish their message encryption keys
 
@@ -91,6 +92,19 @@ The choice of an unauthenticated API avoids a server-side "users" database.
 - Deployed either autonomously or vetted by FPF. The current specification describes an FPF-endorsed instance. Future work will specify independent deployments whose trust starts at the newsroom verification key. See [issue #522](https://github.com/freedomofpress/securedrop-protocol/issues/522).
 
 For further context, see Berra et al. (2026), ["The SecureDrop Protocol: End-to-End Encrypted Whistleblowing for All"][berra-2026] and our [research] page.
+
+### API
+
+The public API consists of four requests. All are unauthenticated and stateless.
+
+| Request                  | Sent by                    | Server response                                                             | Described in               |
+| ------------------------ | -------------------------- | --------------------------------------------------------------------------- | -------------------------- |
+| `RequestKeys()`          | Sender, Receiver           | The [welcome bundle] (including the $roster$) and signed key bundles $pks$  | [Step 4], [Step 5]         |
+| `SendMessage(C_S, X, Z)` | Sender, once per recipient | Stores the ciphertexts and message delivery hint, or rejects the submission | [Step 6]                   |
+| `RequestMessages()`      | Receiver                   | `MAX_MESSAGES` challenges $challs$                                          | [Step 7][message-fetching] |
+| `GetMessage(cid)`        | Receiver                   | The ciphertext tuple $C_S$ stored under message ID $cid$                    | [Step 7][message-fetching] |
+
+The authenticated administrator and journalist APIs are described in [step 3.1], [step 3.2] and [step 3.3].
 
 ### Sequence diagram
 
@@ -609,14 +623,14 @@ the first sender.
 
 <!-- Figure 3(b) as of b1e4d41 -->
 
-The server answers a sender's key request with:
+The server answers a sender's `RequestKeys` request with:
 
 1. The [welcome bundle], including the [roster].
 2. A valid short-lived [signed key bundle] for each journalist. See [Short-lived key exhaustion](./README.md#short-lived-key-exhaustion).
 
 At time $`t`$, the server MUST only serve bundles whose epoch equals $`\text{Epoch}(t)`$. It SHOULD delete expired bundles whose epoch is less than $`\text{Epoch}(t)`$. It MAY serve the same bundle to multiple senders during its valid epoch.
 
-If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST omit the signed key bundles from its answer to the key request. It still serves the [welcome bundle], which receivers need in [step 7][message-fetching]. A sender who receives no key bundles has no journalist recipients, as with key unavailability below, so they learn that they cannot send a message prior to composing one, rather than having it rejected at submission time. A sender (source or journalist) who receives no key bundles SHOULD NOT submit a message.
+If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST omit the signed key bundles from its `RequestKeys` response. It still serves the [welcome bundle], which receivers need in [step 7][message-fetching]. A sender who receives no key bundles has no journalist recipients, as with key unavailability below, so they learn that they cannot send a message prior to composing one, rather than having it rejected at submission time. A sender (source or journalist) who receives no key bundles SHOULD NOT submit a message.
 
 A sender MUST verify the welcome bundle and signed key bundles from the same response before use and MUST NOT combine a signed key bundle with a welcome bundle cached from an earlier response. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
 signed key bundle with an _active_ journalist in the roster by $vk_J^{sig}$ and abort if
@@ -641,12 +655,12 @@ The client computes $NR$ from the verified $vk_{NR}^{sig}$. It MUST NOT accept a
 
 Then at each party's current time `t`:
 
-| Sender                                             |                                 | Server                                             |
-| -------------------------------------------------- | ------------------------------- | -------------------------------------------------- |
-|                                                    | $\longrightarrow$ `RequestKeys` |                                                    |
-|                                                    |                                 | [Select keys](#server-select-keys) $`roster, pks`$ |
-|                                                    | $`roster, pks \longleftarrow`$  |                                                    |
-| [Verify keys](#sender-verify-keys) $`roster, pks`$ |                                 |                                                    |
+| Sender                                             |                                   | Server                                             |
+| -------------------------------------------------- | --------------------------------- | -------------------------------------------------- |
+|                                                    | $\longrightarrow$ `RequestKeys()` |                                                    |
+|                                                    |                                   | [Select keys](#server-select-keys) $`roster, pks`$ |
+|                                                    | $`roster, pks \longleftarrow`$    |                                                    |
+| [Verify keys](#sender-verify-keys) $`roster, pks`$ |                                   |                                                    |
 
 ##### Server: select keys
 
@@ -729,7 +743,7 @@ ephemeral DH public key $X = g^x$ and a Diffie–Hellman share $Z =
 step 7 without disclosing their identity to the server. The server stores the two
 ciphertexts and hint under a randomly generated message ID.
 
-The server MUST reject a submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
+The server MUST reject a `SendMessage` submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
 
 The final message payload to the server includes: each ciphertext; the encapsulated shared secrets required to decrypt each of them; the encapsulated PQ secret; and the two components of the message delivery hint.
 
@@ -749,11 +763,11 @@ The final message payload to the server includes: each ciphertext; the encapsula
 
 Then, for some message $m$, and $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$:
 
-| Sender                                         |                                 | Server                                           |
-| ---------------------------------------------- | ------------------------------- | ------------------------------------------------ |
-| [Encrypt message](#sender-encrypt-message) $m$ |                                 |                                                  |
-|                                                | $`\longrightarrow (C_S, X, Z)`$ |                                                  |
-|                                                |                                 | [Store message](#server-receipt) $`(C_S, X, Z)`$ |
+| Sender                                         |                                                     | Server                                           |
+| ---------------------------------------------- | --------------------------------------------------- | ------------------------------------------------ |
+| [Encrypt message](#sender-encrypt-message) $m$ |                                                     |                                                  |
+|                                                | $`\longrightarrow \texttt{SendMessage}(C_S, X, Z)`$ |                                                  |
+|                                                |                                                     | [Store message](#server-receipt) $`(C_S, X, Z)`$ |
 
 ##### Sender: encrypt message
 
@@ -770,14 +784,14 @@ For message $m$, the sender:
    4. $`C_S \gets (ct^{APKE}, ct^{PKE})`$
    5. $`(x, X) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]
    6. $`Z \gets \text{Ristretto255.DH}(x, pk_{R,i}^{fetch})`$
-   7. Sends $`(C_S, X, Z)`$ to the server
+   7. Sends $`\texttt{SendMessage}(C_S, X, Z)`$ to the server
 
 > [!NOTE]
 > $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of an encapsulated PQ secret, $`pk_{R,i}^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
 
 #### Server receipt
 
-The server MUST reject a submission if its $database$ has reached `MAX_MESSAGES` messages.
+The server MUST reject a `SendMessage` submission if its $database$ has reached `MAX_MESSAGES` messages.
 
 > [!NOTE]
 > Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and omitting key bundles in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
@@ -793,7 +807,7 @@ Upon receipt of the message ciphertext, metadata ciphertext, and message deliver
 
 The server computes the expiry epoch $`e_{exp} = \text{Epoch}(t) + r`$ by taking the epoch of the current time $t$ plus a random offset epoch $r$. The value $r$ is sampled from the discrete uniform distribution centered at `MESSAGE_EXPIRY_MEAN` with half width `MESSAGE_EXPIRY_HALF_WIDTH` (see [config]). Quantizing to epochs limits precision of the stored value and allows the server to run a scheduled job at that granularity. The server MUST delete a message once the current epoch passes the expiration epoch. The server MUST NOT store the submission time $t$.
 
-On receiving $`(C_S, X, Z)`$, the server:
+On $`\texttt{SendMessage}(C_S, X, Z)`$, the server:
 
 1. If `MAX_MESSAGES` stored: reject
 2. $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$
@@ -849,11 +863,11 @@ Let $`N \gets (NR)`$ and $SK \gets (sk_R^{fetch})$. If the receiver computed $NR
 
 | Server                                                  |                                                | Receiver                                                       |
 | ------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
-|                                                         | $\longleftarrow$ `RequestMessages`             |                                                                |
+|                                                         | $\longleftarrow$ `RequestMessages()`           |                                                                |
 | [Build challenges](#server-build-challenges) $`challs`$ |                                                |                                                                |
 |                                                         | $`\longrightarrow challs`$                     |                                                                |
 |                                                         |                                                | [Solve challenges](#receiver-solve-challenges) to select $cid$ |
-|                                                         | $`cid \longleftarrow`$                         |                                                                |
+|                                                         | $`\longleftarrow \texttt{GetMessage}(cid)`$    |                                                                |
 |                                                         | $`\longrightarrow C_{S_k}`$ where $id_k = cid$ |                                                                |
 |                                                         |                                                | [Decrypt message](#receiver-decrypt-message) $C_{S_k}$         |
 |                                                         |                                                | If undelivered messages remain: repeat from `RequestMessages`  |
@@ -886,11 +900,11 @@ The receiver initializes $`fetched \gets \emptyset`$ before its first `RequestMe
       2. $`res_k \gets \text{AEAD.Dec}(tk_k, 0^{nl}, -, eid_k)`$ for length $nl$
       3. If $res_k \neq \bot$: $`cids \gets cids \cup \{(res_k, sk)\}`$. break
 3. $`tofetch \gets \{(c, sk) \in cids : c \notin fetched\}`$
-4. If $`tofetch \neq \emptyset`$: sets $`(cid, sk_{cid}) \gets tofetch[0]`$ and sends $cid$ to the server
+4. If $`tofetch \neq \emptyset`$: sets $`(cid, sk_{cid}) \gets tofetch[0]`$ and sends $`\texttt{GetMessage}(cid)`$ to the server
 
 ###### Receiver: decrypt message
 
-On receiving $`C_{S_k}`$, the receiver:
+On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
 
 1. $`(ct^{APKE}, ct^{PKE}) \gets C_{S_k}`$
    - If source: select the key set $`(sk_R^{PKE}, sk_R^{APKE}, pk_R^{fetch})`$ derived with the same $NR$ as $`sk_{cid}`$.
@@ -915,7 +929,7 @@ On receiving $`C_{S_k}`$, the receiver:
 
 [^14]: A zero-filled nonce does not affect the security of the AEAD encryption because the shared key is ephemeral.
 
-Implementors MUST mitigate timing attacks via the API that could leak the number of ciphertexts on the server, for example by ensuring that `requestMessages` is constant-time at the server.
+Implementors MUST mitigate timing attacks via the API that could leak the number of ciphertexts on the server, for example by ensuring that `RequestMessages` is constant-time at the server.
 
 [^3]: Implementors SHOULD use a fresh scalar $`r_k`$ for each challenge for [challenge unlinkability](README.md#challenge-unlinkability).
 
@@ -1212,6 +1226,7 @@ insertion order.
 <!-- Internal links -->
 
 [AKEM]: #akem-authenticated-kem
+[api]: #api
 [appendix]: #appendix
 [building blocks: formal definitions]: #building-blocks-formal-definitions
 [changelog]: #changelog
@@ -1247,8 +1262,10 @@ insertion order.
 [step 2]: #protocol-step-2-newsroom-signing-setup
 [step 3.1]: #31-journalist-initial-key-setup
 [step 3.2]: #32-setup-and-periodic-replenishment-of-n-signed-key-bundles
+[step 3.3]: #33-journalist-long-term-key-rotation-and-unenrollment
 [step 4]: #protocol-step-4-source-key-setup
 [step 5]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
+[step 6]: #protocol-step-6-sender-submits-a-message
 [welcome bundle]: #welcome-bundle
 [config]: #config
 
