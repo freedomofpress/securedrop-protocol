@@ -43,14 +43,14 @@ are not reflected in this publication.
 
 ## Additional considerations for the threat model
 
-Freedom of the Press Foundation (FPF) is the entity responsible for maintaining SecureDrop. FPF can offer additional services, such as dedicated support. While the project is open source, its components (SecureDrop releases, Onion Rulesets submitted upstream to Tor Browser) are signed with signing keys controlled by FPF. Despite this, SecureDrop is and will remain completely usable without any FPF involvement or knowledge.
+Freedom of the Press Foundation (FPF) is the entity responsible for maintaining SecureDrop. FPF can offer additional services, such as dedicated support. While the project is open source, its components (SecureDrop releases, Onion Rulesets submitted upstream to Tor Browser) are signed with signing keys controlled by FPF. Despite this, SecureDrop is and will remain completely usable without any FPF involvement or knowledge. See [issue #522](https://github.com/freedomofpress/securedrop-protocol/issues/522).
 
 - Is generally trusted
 - Is based in the US
 - Might get compromised technically
 - Might get compromised legally
 - Develops all the components and signs them
-- Enrolls newsrooms
+- May enroll newsrooms
 
 ## Limitations and Discussion
 
@@ -139,7 +139,7 @@ Journalists can monitor server behavior to ensure that the future short-lived ke
 
 <!-- TODO(#32): refer to key transparency -->
 
-For long-term keys, it will be necessary to implement the infrastructure to support journalist de-enrollment and newsroom key rotation. For example, FPF could routinely publish a revocation list and host Newsroom revocation lists as well; however, a key design constraint is to ensure that the entire SecureDrop system can be set up autonomously, and can function even without FPF's direct involvement.
+For long-term keys, it will be necessary to implement the infrastructure to support journalist de-enrollment and newsroom key rotation. For example, FPF could routinely publish a revocation list and host Newsroom revocation lists as well; however, a key design constraint is to ensure that the entire SecureDrop system can be set up [autonomously]see [issue #522](https://github.com/freedomofpress/securedrop-protocol/issues/522), and can function even without FPF's direct involvement.
 
 A good existing protocol for serving the revocation would be OCSP stapling served back directly by the SecureDrop server, so that clients (both sources and journalists) do not have to perform external requests. Otherwise we could find a way to (ab)use the current internet revocation infrastructure and build on top of that.
 

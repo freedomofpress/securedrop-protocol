@@ -88,6 +88,7 @@ The choice of an unauthenticated API avoids a server-side "users" database.
 - Do not require sources to use any specific software or download any applications to communicate; they should be able to use Tor Browser, visit a URL like `newsorg.securedrop.tor.onion`, and begin messaging
 - Be maintainable: Use well-known encryption primitives and existing cryptography libraries
 - Be readily deployable: Use a single-server design, and consider realistic threat models with respect to cloud deployments.
+- Deployed either autonomously or vetted by FPF. The current specification describes an FPF-endorsed instance. Future work will specify independent deployments whose trust starts at the newsroom verification key. See [issue #522](https://github.com/freedomofpress/securedrop-protocol/issues/522).
 
 For further context, see Berra et al. (2026), ["The SecureDrop Protocol: End-to-End Encrypted Whistleblowing for All"][berra-2026] and our [research] page.
 
@@ -207,7 +208,7 @@ newsrooms, and newsrooms sign journalists.
 | ----------------------------------------------------------------- |
 | $`(sk_{FPF}^{sig}, vk_{FPF}^{sig}) \gets^{\$} \text{SIG.KGen}()`$ |
 
-The server, the journalist client, and the source client SHOULD be built with
+The server, the journalist client, and the source client MUST be built with
 FPF's verification key $vk_{FPF}^{sig}$ pinned.
 
 ##### FPF key rotation
@@ -253,8 +254,7 @@ Then:
 |                                                                 | $`\sigma_{FPF}^{NR} \longleftarrow`$ |                                                                                                           |
 
 The server MUST be deployed with the newsroom's verification key $vk_{NR}^{sig}$
-pinned. The server MAY be deployed with FPF's verification key $vk_{FPF}^{sig}$
-pinned.[^2]
+pinned. The server MUST publish the signature $\sigma_{FPF}^{NR}$.
 
 ##### Newsroom ID
 
@@ -629,7 +629,7 @@ Given:
 |                                | Anyone                                                |
 | ------------------------------ | ----------------------------------------------------- |
 | Pinned in client               | $vk_{FPF}^{sig}$                                      |
-| Published by server            | $vk_{NR}^{sig}$                                       |
+| Published by server            | $vk_{NR}^{sig}$, \sigma_{FPF}^{NR}$                   |
 | Published by server (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
 | Computed by client             | $NR$                                                  |
 | Computed by client (optional)  | $NR_{prev}$                                           |
@@ -665,7 +665,7 @@ On `RequestKeys`, the server:
 
 On receiving $`roster, pks`$, the sender:
 
-1. If $`\sigma_{FPF}^{NR} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
+1. If $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
 2. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end}, \sigma_{FPF}^{rot}) = 0`$: abort
 3. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{Epoch}(t - \text{SKEW}_c) > e_{end}`$: set $`vk_{NR,prev}^{sig} \gets \bot`$
 4. $`seen_{roster}, seen_{pks} \gets \emptyset`$
