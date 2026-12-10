@@ -1,0 +1,12 @@
+# FIXME: Use local Aeneas and Charon binaries built from
+# pereq-dev/aeneas@cfd79c8d (from hax-lean@v0.3.44) + pereq-dev/aeneas#93
+# (4e6900dd) until #93 is merged and available in a nightly build.
+[tools]
+aeneas = { path = "../../../aeneas/bin/aeneas" }
+charon = { path = "../../../aeneas/charon/bin/charon" }
+
+[scenario.securedrop-protocol-minimal]
+backend = "lean"
+output-dir = "proofs/lean"
+
+include = ["securedrop_protocol_minimal::hax_scenario_root"]
