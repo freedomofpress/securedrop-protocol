@@ -9,4 +9,12 @@ charon = { path = "../../../aeneas/charon/bin/charon" }
 backend = "lean"
 output-dir = "proofs/lean"
 
-include = ["securedrop_protocol_minimal::hax_scenario_root"]
+include = [
+    "securedrop_protocol_minimal::client::plaintext::padding",
+]
+
+charon-args = [
+    "--include", "libcrux_chacha20poly1305::TAG_LEN",
+    "--include", "libcrux_curve25519::EK_LEN",
+    "--include", "libcrux_curve25519::SS_LEN",
+]
