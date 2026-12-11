@@ -235,7 +235,7 @@ under any pinned key. A scheduled rotation proceeds as follows:
 1. FPF generates a new keypair and releases software that pins both the old and
    the new verification keys.
 2. Once that release is deployed, FPF re-executes [step 2] for each
-   newsroom, signing $vk_{NR}^{sig}$ with the new key. Each newsroom replaces
+   newsroom, signing $vk_{NR}^{sig}$ and $`\text{server\_id}`$ with the new key. Each newsroom replaces
    $\sigma_{FPF}^{NR}$ in its [welcome bundle].
 3. Once all onboarded newsrooms serve the new signature, FPF releases software that pins
    only the new verification key and destroys the old signing key.
@@ -246,7 +246,7 @@ before releasing software without the old verification key.
 #### Protocol Step 2: Newsroom signing setup
 
 Each newsroom that operates a SecureDrop instance generates its own signing
-keypair. The newsroom sends its verification key to FPF, which manually verifies
+keypair. The newsroom sends its verification key and [server ID](#server-id) to FPF, which manually verifies
 it (out of band) and signs it.[^2] The resulting signature $\sigma_{FPF}^{NR}$ allows
 anyone holding FPF's pinned verification key to verify that this newsroom is
 legitimate.
@@ -260,15 +260,19 @@ Given:
 
 Then:
 
-| Newsroom                                                        |                                      | FPF                                                                                                       |
-| --------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| $`(sk_{NR}^{sig}, vk_{NR}^{sig}) \gets^{\$} \text{SIG.KGen}()`$ |                                      |                                                                                                           |
-|                                                                 | $`\longrightarrow vk_{NR}^{sig}`$    | Verify manually                                                                                           |
-|                                                                 |                                      | $`\sigma_{FPF}^{NR} \gets^{\$} \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig})`$ |
-|                                                                 | $`\sigma_{FPF}^{NR} \longleftarrow`$ |                                                                                                           |
+| Newsroom                                                        |                                                      | FPF                                                                                                                               |
+| --------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| $`(sk_{NR}^{sig}, vk_{NR}^{sig}) \gets^{\$} \text{SIG.KGen}()`$ |                                                      |                                                                                                                                   |
+|                                                                 | $`\longrightarrow vk_{NR}^{sig}, \text{server\_id}`$ | Verify manually                                                                                                                   |
+|                                                                 |                                                      | $`\sigma_{FPF}^{NR} \gets^{\$} \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig} \Vert \text{server\_id})`$ |
+|                                                                 | $`\sigma_{FPF}^{NR} \longleftarrow`$                 |                                                                                                                                   |
 
 The server MUST be deployed with the newsroom's verification key $vk_{NR}^{sig}$
 pinned. The server MUST publish the signature $\sigma_{FPF}^{NR}$.
+
+##### Address Binding
+
+$`\sigma_{FPF}^{NR}`$ binds the verification key to the [server ID]. This prevents another instance from replaying the newsroom's welcome bundle, and prevents an instance holding a leaked newsroom signing key from using it to enroll fake journalists. (Since sources send messages to all enrolled journalists, subsequent messages would be delivered to the fake journalists and violate the intended message confidentiality). If a newsroom moves to a new address, or the onion address format changes, it MUST repeat [step 2] with the new address. See [known limitations] for limitations on $`\sigma_{FPF}^{NR}`$ expiration.
 
 ##### Newsroom ID
 
@@ -645,13 +649,16 @@ Given:
 | Pinned in client               | $vk_{FPF}^{sig}$                                      |
 | Published by server            | $vk_{NR}^{sig}$, \sigma_{FPF}^{NR}$                   |
 | Published by server (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
+| Computed by client             | \text{server\_id}                                     |
 | Computed by client             | $NR$                                                  |
 | Computed by client (optional)  | $NR_{prev}$                                           |
 
 If more than one FPF verification key is pinned (see [FPF key rotation]), the
 check against $vk_{FPF}^{sig}$ below passes if it succeeds under any pinned key.
 
-The client computes $NR$ from the verified $vk_{NR}^{sig}$. It MUST NOT accept an $NR$ from the server. During a scheduled rotation, a client MUST also compute the previous newsroom ID $NR_{prev}$ after verifying $\sigma_{FPF}^{rot}$ and $e_{end}$. This is only used to derive old source keys and for trial ciphertext decryption.
+The client computes $\text{server\_id}$ from the host it connects to and computes $NR$ from the verified $vk_{NR}^{sig}$. It MUST NOT accept a $\text{server\_id}$ or $NR$ from the server.
+
+During a scheduled rotation, a client MUST also compute the previous newsroom ID $NR_{prev}$ after verifying $\sigma_{FPF}^{rot}$ and $e_{end}$. This is only used to derive old source keys and for trial ciphertext decryption.
 
 Then at each party's current time `t`:
 
@@ -679,7 +686,13 @@ On `RequestKeys`, the server:
 
 On receiving $`roster, pks`$, the sender:
 
-1. If $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
+<<<<<<< HEAD
+
+1. # If $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
+1. If $`\sigma_{FPF}^{NR} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}  \Vert \text{server\_id}, \sigma_{FPF}^{NR}) = 0`$: abort
+
+>>>>>>> bb67b7a (spec: address binding with signature over server_id)
+
 2. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end}, \sigma_{FPF}^{rot}) = 0`$: abort
 3. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{Epoch}(t - \text{SKEW}_c) > e_{end}`$: set $`vk_{NR,prev}^{sig} \gets \bot`$
 4. $`seen_{roster}, seen_{pks} \gets \emptyset`$
@@ -1039,6 +1052,10 @@ Len: 16 + 16 + 32 = 64 bytes * n challenges; server pads to fixed number of chal
 
 All epoch values are serialized as unsigned 4 byte integers in little-endian.
 
+#### Server ID
+
+The server ID is the ASCII encoding of the 62-character [v3 `onion_address`](https://spec.torproject.org/rend-spec/encoding-onion-addresses.html) consisting of 56 lowercase base32 characters followed by `.onion`.
+
 ## Config
 
 The following values are part of the protocol configuration:
@@ -1063,8 +1080,8 @@ The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source co
 
 - The protocol does not currently include a specification for transferring attachments.
 - The signature $\sigma_{FPF}^{NR}$ over a rotated-out key does not expire and cannot be revoked, so rotation does not by itself prevent the holder of a compromised newsroom key from presenting a valid welcome bundle. Likewise, $\sigma_{FPF}^{rot}$ remains valid until $e_{end}$ even if the new key is compromised during the rotation period.
+- The signature $\sigma_{FPF}^{NR}$ covers a given [server ID](./protocol.md#server-id) (Tor onion address) and does not expire and cannot be revoked. So whoever currently operates an onion service with a given server ID (that is, whoever holds its private key) could present an old signature for it.
 - After a newsroom verification key loss or compromise, there is no rotation period. Sources cannot fetch or decrypt messages addressed to their previous keys, and sources are not linked across the rotation.
-- The relationship between the newsroom key and the server URL is not yet specified. https://github.com/freedomofpress/securedrop-protocol/issues/168
 - The protocol is not designed for scalability. There is a maximum number of messages that can be held by the server, constrained by the number of per-request challenges that the server can reasonably perform during message-fetching without unacceptable latency for users, particularly over Tor. See benchmarks for more information.
 - The use of HPKE's implicit authentication for message sending means that the protocol is vulnerable to [key compromise impersonation][RFC 9180 §9.1.1].
 - The protocol currently offers quantum-resistant message encryption, but not quantum-resistant message authentication or message-fetching.
@@ -1257,6 +1274,7 @@ insertion order.
 [SD-APKE]: #message-encryption-sd-apke
 [sd-apke-authenc]: #sd-apke-authencauthdec
 [SD-PKE]: #metadata-encryption-sd-pke
+[server ID]: #server-id
 [sequence diagram]: #sequence-diagram
 [signed key bundle]: #signed-key-bundle
 [step 2]: #protocol-step-2-newsroom-signing-setup
