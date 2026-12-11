@@ -54,6 +54,7 @@ consideration.
 - [Glossary] <!-- don't list subsections for glossary terms -->
 - [Appendix]
   - [Building blocks: formal definitions]
+  - [Domain separators]
 - [Changelog]
 
 ## Overview
@@ -1184,6 +1185,33 @@ def pskADec(pkS, skR, psk, c1, cp, ad, info):  # where cp = c' in (c1, cp)
     return m
 ```
 
+### Domain separators
+
+This table lists the fixed values this specification uses to separate the
+inputs of one use of a primitive from another. A signature tag is prepended to
+the signed preimage as `len(tag) || tag || m`.[^12] All values except the
+newsroom ID are fixed ASCII strings.
+
+| Value                                | Kind               | Purpose                                                    | Specified in                                 |
+| ------------------------------------ | ------------------ | ---------------------------------------------------------- | -------------------------------------------- |
+| `fpf-sig-nr`                         | Signature tag      | FPF signs the newsroom's verification key                  | [Step 2][step 2]                             |
+| `nr-sig`                             | Signature tag      | Newsroom signs a journalist's verification key             | [Step 3.1][step 3.1]                         |
+| `j-sig-ltk`                          | Signature tag      | Journalist signs their long-term SD-APKE and fetching keys | [Step 3.1][step 3.1]                         |
+| `j-sig-stk`                          | Signature tag      | Journalist signs a key bundle                              | [Step 3.2][step 3.2]                         |
+| `securedrop-source-v1`               | HKDF salt          | Derives the source's keys from the master key $mk$         | [Step 4][step 4]                             |
+| `sourcefetchkey`                     | HKDF `info`        | Source's fetching key $sk_S^{fetch}$                       | [Step 4][step 4]                             |
+| `sourceAPKEkey-dh`                   | HKDF `info`        | DH part of the source's SD-APKE key                        | [Step 4][step 4]                             |
+| `sourceAPKEkey-mlkem`                | HKDF `info`        | ML-KEM part of the source's SD-APKE key                    | [Step 4][step 4]                             |
+| `sourcePKEkey`                       | HKDF `info`        | Source's SD-PKE key $sk_S^{PKE}$                           | [Step 4][step 4]                             |
+| `SD-pskAPKE`                         | HPKE `psk_id`      | Identifies the ML-KEM shared secret used as the HPKE `psk` | [pskAPKE]                                    |
+| `securedrop-challenge-v1`            | HKDF salt          | Derives the key that encrypts a message ID in a challenge  | [Challenge encryption][challenge encryption] |
+| Newsroom ID                          | HKDF `info`        | Binds challenge keys to the newsroom (varies per newsroom) | [Challenge encryption][challenge encryption] |
+| `securedrop-protocol-placeholder-v1` | Hash-to-group seed | Placeholder fetching key in journalist messages            | [Step 6][step 6]                             |
+
+The placeholder seed is hashed with SHA-512 and mapped to a ristretto255 point,
+which journalists may use as the fetching key in the structured plaintext
+message (see [Step 6][step 6]).
+
 ## Changelog
 
 Beginning with v1, the protocol may adopt [semantic versioning]. For now,
@@ -1251,8 +1279,10 @@ insertion order.
 [api]: #api
 [appendix]: #appendix
 [building blocks: formal definitions]: #building-blocks-formal-definitions
+[challenge encryption]: #challenge-encryption
 [changelog]: #changelog
 [decrypted]: #protocol-step-7-receiver-fetches-and-decrypts-messages
+[domain separators]: #domain-separators
 [draft-pki]: ./draft-pki.md
 [epoch format]: #epoch-format
 [fetched]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
