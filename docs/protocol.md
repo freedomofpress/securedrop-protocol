@@ -553,7 +553,7 @@ def AuthDec(
 
 ##### HPKE `info` parameter
 
-The `info` parameter commits to information not otherwise bound to the [authenticated encrypted ciphertext][RFC 9180 §8.1.2]. The sender supplies `pkR_fetch` (recipient's fetch public key) to the `AuthEnc` wrapper function, but the final `info` parameter passed to `HPKE.SealAuthPSK` includes: `c2` (encapsulation of the PQ shared secret); `pkS` (sender's SD-APKE public key); and `pkR_fetch`.
+The `info` parameter commits to information not otherwise bound to the [authenticated encrypted ciphertext][RFC 9180 §8.1.2]. The sender supplies `pkR_fetch` (recipient's fetch public key) to the `AuthEnc` wrapper function, but the final `info` parameter passed to `HPKE.SealAuthPSK` includes: `c2` (the [ML-KEM ciphertext]); `pkS` (sender's SD-APKE public key); and `pkR_fetch`.
 
 This `info` parameter MUST NOT be transmitted with the ciphertext by the underlying AEAD, since it includes cleartext public keys, which are identifying.
 Conformant implementations of HPKE pass the `info` parameter to [`KeySchedule()`][RFC 9180 §5.1] but do not transmit it with the ciphertext.
@@ -571,7 +571,7 @@ This `info` parameter is greater than 64 bytes. Implementors MUST ensure that th
 | Sender $pk_S^{PKE}$, sender $pk_S^{fetch}$ | Attach to receive replies            | Inside SD-APKE (authenticated)                                                             | Transmitted inside PQ/T authenticated ciphertext | Key-swapping                               |
 | Sender $pk_S^{APKE}$                       | Sender authentication                | Inside SD-PKE ct (SD-APKE.DH-AKEM via underlying AEAD, SD-APKE.MLKEM **unauthenticated.**) | **Commit to in `info`**                          | Forged sender                              |
 | Receiver fetch pubkey                      | Send to intended recipient           | Not transmitted, but DH share used in message hint                                         | **Commit to in `info`**                          | Ciphertext relay/hint swap by impersonator |
-| PSK ciphertext (`c2`)                      | Receiver runs `Decap()` to learn PSK | Transmitted in message envelope (unauthenticated)                                          | **Commit to in `info`**                          | [Re-encaps attacks][re-encaps]             |
+| [ML-KEM ciphertext] (`c2`)                 | Receiver runs `Decap()` to learn PSK | Transmitted in message envelope (unauthenticated)                                          | **Commit to in `info`**                          | [Re-encaps attacks][re-encaps]             |
 | Newsroom ID $NR$                           | Bind to the newsroom instance        | Not transmitted, computed from $vk_{NR}^{sig}$                                             | **Pass as AEAD `ad`**                            | Cross-instance ciphertext replay           |
 
 > [!NOTE]
@@ -747,7 +747,7 @@ ciphertexts and hint under a randomly generated message ID.
 
 The server MUST reject a `SendMessage` submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
 
-The final message payload to the server includes: each ciphertext; the encapsulated shared secrets required to decrypt each of them; the encapsulated PQ secret; and the two components of the message delivery hint.
+The final message payload to the server includes: each ciphertext; the encapsulated shared secrets required to decrypt each of them; the [ML-KEM ciphertext] $c_2$; and the two components of the message delivery hint.
 
 |                                                        | All senders         | Reply case     |
 | ------------------------------------------------------ | ------------------- | -------------- |
@@ -789,7 +789,7 @@ For message $m$, the sender:
    7. Sends $`\texttt{SendMessage}(C_S, X, Z)`$ to the server
 
 > [!NOTE]
-> $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of an encapsulated PQ secret, $`pk_{R,i}^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
+> $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of the [ML-KEM ciphertext] $c_2$, $`pk_{R,i}^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
 
 #### Server receipt
 
@@ -927,7 +927,7 @@ On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
 8. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
 
 > [!NOTE]
-> $\text{SD-APKE.AuthDec}()$ reconstructs the `info` parameter used by the sender by concatenating the PQ encapsulated shared secret, decrypted $`pk_S^{APKE}`$, and the receiver's own $`pk_R^{fetch}`$. See [info parameter][hpke info parameter].
+> $\text{SD-APKE.AuthDec}()$ reconstructs the `info` parameter used by the sender by concatenating the [ML-KEM ciphertext] $c_2$, decrypted $`pk_S^{APKE}`$, and the receiver's own $`pk_R^{fetch}`$. See [info parameter][hpke info parameter].
 
 [^14]: A zero-filled nonce does not affect the security of the AEAD encryption because the shared key is ephemeral.
 
@@ -994,7 +994,7 @@ Len: 32 + 1184 = 1216 bytes
 
 Encrypting the SD-APKE (message) plaintext yields a ciphertext and encapsulated shared secret ciphertext:
 
-`CT_APKE` = `MLKEM768_CT_ENCAPS_SHARED_SECRET || DHAKEM_ENCAPS_SHARED_SECRET || CT_SD_APKE`
+`CT_APKE` = `c2 || DHAKEM_ENCAPS_SHARED_SECRET || CT_SD_APKE`
 
 Len: 1088 + 32 + ((SD-APKE_PT_LEN) + AEAD_TAG_LEN) = 1120 + (SD-APKE_PT_LEN + 16)
 
@@ -1106,6 +1106,10 @@ hierarchy"][key hierarchy]):
 
 - A source's permanent key bundle is derived from their passphrase and [newsroom id] (see [step
   4]) and included in each message they send to journalists.
+
+### ML-KEM ciphertext
+
+$c_2$ (`c2` in pseudocode): the ciphertext output by ML-KEM-768 encapsulation to the receiver's $pk_R^{PQ}$ in [SD-APKE `AuthEnc`][sd-apke-authenc]. It is sent as part of the SD-APKE ciphertext and committed to in the [HPKE `info` parameter][hpke info parameter].
 
 ### Roster
 
@@ -1300,6 +1304,7 @@ insertion order.
 [message-fetching]: #protocol-step-7-receiver-fetches-and-decrypts-messages
 [messaging protocol]: #messaging-protocol
 [messaging protocol steps]: #messaging-protocol-steps
+[ml-kem ciphertext]: #ml-kem-ciphertext
 [metadata ciphertext]: #metadata-ciphertext-sd-pke-ciphertext
 [newsroom id]: #newsroom-id
 [notation]: #notation
