@@ -747,7 +747,7 @@ ciphertexts and hint under a randomly generated message ID.
 
 The server MUST reject a `SendMessage` submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
 
-The final message payload to the server includes: each ciphertext; the encapsulated shared secrets required to decrypt each of them; the [ML-KEM ciphertext] $c_2$; and the two components of the message delivery hint.
+The final message payload to the server includes: each ciphertext; the [DH-AKEM encapsulated key] $c_1$ and [ML-KEM ciphertext] $c_2$ required to decrypt the message ciphertext; the encapsulated shared secret required to decrypt the metadata ciphertext; and the two components of the message delivery hint.
 
 |                                                        | All senders         | Reply case     |
 | ------------------------------------------------------ | ------------------- | -------------- |
@@ -992,9 +992,9 @@ Len: 32 + 1184 = 1216 bytes
 
 #### Ciphertext
 
-Encrypting the SD-APKE (message) plaintext yields a ciphertext and encapsulated shared secret ciphertext:
+Encrypting the SD-APKE (message) plaintext yields the [ML-KEM ciphertext] `c2`, the [DH-AKEM encapsulated key] `c1`, and a ciphertext:
 
-`CT_APKE` = `c2 || DHAKEM_ENCAPS_SHARED_SECRET || CT_SD_APKE`
+`CT_APKE` = `c2 || c1 || CT_SD_APKE`
 
 Len: 1088 + 32 + ((SD-APKE_PT_LEN) + AEAD_TAG_LEN) = 1120 + (SD-APKE_PT_LEN + 16)
 
@@ -1094,6 +1094,10 @@ The source's passphrase-derived master key $mk$ is a 128-bit symmetric secret an
 is not threatened by quantum attack ([step 4]).
 
 ## Glossary
+
+### DH-AKEM encapsulated key
+
+$c_1$ (`c1` in pseudocode): the output of DH-AKEM encapsulation in [SD-APKE `AuthEnc`][sd-apke-authenc]. It is a one-time X25519 public key generated for this encapsulation, which the receiver combines with $sk_R^{AKEM}$ and the sender's $pk_S^{AKEM}$ to recover the DH-AKEM shared secret. It is sent as part of the SD-APKE ciphertext.
 
 ### Key bundle
 
@@ -1285,6 +1289,7 @@ insertion order.
 [building blocks: formal definitions]: #building-blocks-formal-definitions
 [challenge encryption]: #challenge-encryption
 [changelog]: #changelog
+[dh-akem encapsulated key]: #dh-akem-encapsulated-key
 [decrypted]: #protocol-step-7-receiver-fetches-and-decrypts-messages
 [domain separators]: #domain-separators
 [draft-pki]: ./draft-pki.md
