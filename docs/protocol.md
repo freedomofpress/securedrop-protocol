@@ -272,7 +272,7 @@ pinned. The server MUST publish the signature $\sigma_{FPF}^{NR}$.
 
 ##### Address Binding
 
-$`\sigma_{FPF}^{NR}`$ binds the verification key to the [server ID]. This prevents another instance from replaying the newsroom's welcome bundle, and prevents an instance holding a leaked newsroom signing key from using it to enroll fake journalists, violating message confidentiality. If a newsroom moves to a new address, or the onion address format changes, it MUST repeat [step 2] with the new address. See [known limitations] for limitations on $`\sigma_{FPF}^{NR}`$ expiration.
+$`\sigma_{FPF}^{NR}`$ binds the verification key to the [server ID]. This prevents another instance from replaying the newsroom's welcome bundle, and prevents an instance holding a leaked newsroom signing key from using it to enroll fake journalists. (Since sources send messages to all enrolled journalists, subsequent messages would be delivered to the fake journalists and violate the intended message confidentiality). If a newsroom moves to a new address, or the onion address format changes, it MUST repeat [step 2] with the new address. See [known limitations] for limitations on $`\sigma_{FPF}^{NR}`$ expiration.
 
 ##### Newsroom ID
 
