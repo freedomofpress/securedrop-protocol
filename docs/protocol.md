@@ -747,7 +747,7 @@ ciphertexts and hint under a randomly generated message ID.
 
 The server MUST reject a `SendMessage` submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
 
-The final message payload to the server includes: each ciphertext; the [DH-AKEM encapsulated key] $c_1$ and [ML-KEM ciphertext] $c_2$ required to decrypt the message ciphertext; the encapsulated shared secret required to decrypt the metadata ciphertext; and the two components of the message delivery hint.
+The final message payload to the server includes: each ciphertext; the [DH-AKEM encapsulated key] $c_1$ and [ML-KEM ciphertext] $c_2$ required to decrypt the message ciphertext; the [X-Wing ciphertext] $c$ required to decrypt the metadata ciphertext; and the two components of the message delivery hint.
 
 |                                                        | All senders         | Reply case     |
 | ------------------------------------------------------ | ------------------- | -------------- |
@@ -1000,11 +1000,11 @@ Len: 1088 + 32 + ((SD-APKE_PT_LEN) + AEAD_TAG_LEN) = 1120 + (SD-APKE_PT_LEN + 16
 
 = SD-APKE_PT_LEN + 1136
 
-Encrypting the SD-PKE (metadata) plaintext also yields a ciphertext and encapsulated shared secret ciphertext:
+Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` and a ciphertext:
 
-`CT_PKE` = `CT_SD_PKE_ENCAPS_SS_CT || CT_SD_PKE`
+`CT_PKE` = `c || CT_SD_PKE`
 
-Len: XWING_SHARED_SECRET_ENCAPS_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 32 + 1184 + 16
+Len: XWING_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 32 + 1184 + 16
 
 = 2352
 
@@ -1132,6 +1132,10 @@ A journalist's [key bundle] and epoch, signed under their long-term signing key.
 The newsroom's verification key, FPF's signature over it, and the [roster].
 
 During a rotation period, this will also include the previous newsroom verification key, the end epoch $e_{end}$, and FPF's rotation signature $\sigma_{FPF}^{rot}$.
+
+### X-Wing ciphertext
+
+$c$ (`c` in pseudocode): the ciphertext output by X-Wing encapsulation to the receiver's $pk_R^{PKE}$ in [SD-PKE] `Enc`. It is distinct from the [ML-KEM ciphertext] $c_2$ of [SD-APKE]. It is sent as part of the SD-PKE ciphertext.
 
 ## Appendix
 
@@ -1329,6 +1333,7 @@ insertion order.
 [step 5]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
 [step 6]: #protocol-step-6-sender-submits-a-message
 [welcome bundle]: #welcome-bundle
+[x-wing ciphertext]: #x-wing-ciphertext
 [config]: #config
 [message ciphertext]: #message-ciphertext-sd-apke-ciphertext
 [message delivery hint]: #message-delivery-hint
