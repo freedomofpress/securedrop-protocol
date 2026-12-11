@@ -1175,7 +1175,7 @@ newsroom ID are fixed ASCII strings.
 | `fpf-sig-nr`                         | Signature tag      | FPF signs the newsroom's verification key                  | [Step 2][step 2]                             |
 | `nr-sig`                             | Signature tag      | Newsroom signs a journalist's verification key             | [Step 3.1][step 3.1]                         |
 | `j-sig-ltk`                          | Signature tag      | Journalist signs their long-term SD-APKE and fetching keys | [Step 3.1][step 3.1]                         |
-| `j-sig-stk`                          | Signature tag      | Journalist signs a signed key bundle                       | [Step 3.2][step 3.2]                         |
+| `j-sig-stk`                          | Signature tag      | Journalist signs a key bundle                              | [Step 3.2][step 3.2]                         |
 | `securedrop-source-v1`               | HKDF salt          | Derives the source's keys from the master key $mk$         | [Step 4][step 4]                             |
 | `sourcefetchkey`                     | HKDF `info`        | Source's fetching key $sk_S^{fetch}$                       | [Step 4][step 4]                             |
 | `sourceAPKEkey-dh`                   | HKDF `info`        | DH part of the source's SD-APKE key                        | [Step 4][step 4]                             |
@@ -1188,11 +1188,7 @@ newsroom ID are fixed ASCII strings.
 
 The placeholder seed is hashed with SHA-512 and mapped to a ristretto255 point,
 which journalists may use as the fetching key in the structured plaintext
-message (see [Step 6][step 6]). Its value comes from the reference
-implementation and may change before this specification stabilizes.
-
-Labels that HPKE and X-Wing use internally come from [RFC 9180] and the X-Wing
-specification, not from this specification, and are not listed here.
+message (see [Step 6][step 6]).
 
 ## Changelog
 
