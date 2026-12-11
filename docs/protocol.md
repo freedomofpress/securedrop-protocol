@@ -235,7 +235,7 @@ under any pinned key. A scheduled rotation proceeds as follows:
 1. FPF generates a new keypair and releases software that pins both the old and
    the new verification keys.
 2. Once that release is deployed, FPF re-executes [step 2] for each
-   newsroom, signing $vk_{NR}^{sig}$ and $\text{server\_id}$ with the new key. Each newsroom replaces
+   newsroom, signing $vk_{NR}^{sig}$ and $`\text{server\_id}`$ with the new key. Each newsroom replaces
    $\sigma_{FPF}^{NR}$ in its [welcome bundle].
 3. Once all onboarded newsrooms serve the new signature, FPF releases software that pins
    only the new verification key and destroys the old signing key.
@@ -1054,7 +1054,7 @@ All epoch values are serialized as unsigned 4 byte integers in little-endian.
 
 #### Server ID
 
-The server ID is the ASCII encoding of the 62-character [v3 onion_address](https://spec.torproject.org/rend-spec/encoding-onion-addresses.html) consisting of 56 lowercase base32 characters followed by `.onion`.
+The server ID is the ASCII encoding of the 62-character [v3 `onion_address`](https://spec.torproject.org/rend-spec/encoding-onion-addresses.html) consisting of 56 lowercase base32 characters followed by `.onion`.
 
 ## Config
 
@@ -1080,7 +1080,7 @@ The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source co
 
 - The protocol does not currently include a specification for transferring attachments.
 - The signature $\sigma_{FPF}^{NR}$ over a rotated-out key does not expire and cannot be revoked, so rotation does not by itself prevent the holder of a compromised newsroom key from presenting a valid welcome bundle. Likewise, $\sigma_{FPF}^{rot}$ remains valid until $e_{end}$ even if the new key is compromised during the rotation period.
-- A signature over a retired server address remains valid; so whoever controls the onion service key may present it.
+- The signature $\sigma_{FPF}^{NR}$ covers a given [server ID](./protocol.md#server-id) (Tor onion address) and does not expire and cannot be revoked. So whoever currently operates an onion service with a given server ID (that is, whoever holds its private key) could present an old signature for it.
 - After a newsroom verification key loss or compromise, there is no rotation period. Sources cannot fetch or decrypt messages addressed to their previous keys, and sources are not linked across the rotation.
 - The relationship between the newsroom key and the server URL is not yet specified. https://github.com/freedomofpress/securedrop-protocol/issues/168
 - The protocol is not designed for scalability. There is a maximum number of messages that can be held by the server, constrained by the number of per-request challenges that the server can reasonably perform during message-fetching without unacceptable latency for users, particularly over Tor. See benchmarks for more information.
