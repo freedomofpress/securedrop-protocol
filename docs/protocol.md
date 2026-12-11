@@ -97,12 +97,12 @@ For further context, see Berra et al. (2026), ["The SecureDrop Protocol: End-to-
 
 The public API consists of four requests. All are unauthenticated and stateless.
 
-| Request                  | Sent by                    | Server response                                                             | Described in               |
-| ------------------------ | -------------------------- | --------------------------------------------------------------------------- | -------------------------- |
-| `RequestKeys()`          | Sender, Receiver           | The [welcome bundle] (including the $roster$) and signed key bundles $pks$  | [Step 4], [Step 5]         |
-| `SendMessage(C_S, X, Z)` | Sender, once per recipient | Stores the ciphertexts and message delivery hint, or rejects the submission | [Step 6]                   |
-| `RequestMessages()`      | Receiver                   | `MAX_MESSAGES` challenges $challs$                                          | [Step 7][message-fetching] |
-| `GetMessage(cid)`        | Receiver                   | The ciphertext tuple $C_S$ stored under message ID $cid$                    | [Step 7][message-fetching] |
+| Request                  | Sent by                    | Server response                                                                                    | Described in               |
+| ------------------------ | -------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------- |
+| `RequestKeys()`          | Sender, Receiver           | The [welcome bundle] (including the $roster$) and either signed key bundles $pks$ or `UNAVAILABLE` | [Step 4], [Step 5]         |
+| `SendMessage(C_S, X, Z)` | Sender, once per recipient | Stores the ciphertexts and message delivery hint, or rejects the submission                        | [Step 6]                   |
+| `RequestMessages()`      | Receiver                   | `MAX_MESSAGES` challenges $challs$                                                                 | [Step 7][message-fetching] |
+| `GetMessage(cid)`        | Receiver                   | The ciphertext tuple $C_S$ stored under message ID $cid$                                           | [Step 7][message-fetching] |
 
 The authenticated administrator and journalist APIs are described in [step 3.1], [step 3.2] and [step 3.3].
 
@@ -630,7 +630,7 @@ The server answers a sender's `RequestKeys` request with:
 
 At time $`t`$, the server MUST only serve bundles whose epoch equals $`\text{Epoch}(t)`$. It SHOULD delete expired bundles whose epoch is less than $`\text{Epoch}(t)`$. It MAY serve the same bundle to multiple senders during its valid epoch.
 
-If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST omit the signed key bundles from its `RequestKeys` response. It still serves the [welcome bundle], which receivers need in [step 7][message-fetching]. A sender who receives no key bundles has no journalist recipients, as with key unavailability below, so they learn that they cannot send a message prior to composing one, rather than having it rejected at submission time. A sender (source or journalist) who receives no key bundles SHOULD NOT submit a message.
+If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST respond with `UNAVAILABLE` in place of the signed key bundles in `RequestKeys`. It still serves the [welcome bundle], which receivers need in [step 7][message-fetching]. `UNAVAILABLE` is distinct from an empty set of key bundles, so a sender learns that the server is at capacity prior to composing a message, rather than having it rejected at submission time. A sender (source or journalist) who receives no key bundles SHOULD NOT submit a message.
 
 A sender MUST verify the welcome bundle and signed key bundles from the same response before use and MUST NOT combine a signed key bundle with a welcome bundle cached from an earlier response. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
 signed key bundle with an _active_ journalist in the roster by $vk_J^{sig}$ and abort if
@@ -667,8 +667,8 @@ Then at each party's current time `t`:
 On `RequestKeys`, the server:
 
 1. $`roster \gets \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)\}`$ for all $J$
-2. $`pks \gets \emptyset`$
-3. If $`\lvert database \rvert + \lvert roster_{active} \rvert \leq \text{MAX\_MESSAGES}`$:
+2. If $`\lvert database \rvert + \lvert roster_{active} \rvert \gt \text{MAX\_MESSAGES}`$: $`pks \gets \texttt{UNAVAILABLE}`$
+3. Else:
    1. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
    2. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
 4. Sends $`roster, pks`$ to the sender
@@ -687,7 +687,8 @@ On receiving $`roster, pks`$, the sender:
    1. If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort
    2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
    3. If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$
-6. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
+6. If $`pks = \texttt{UNAVAILABLE}`$: return
+7. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
    1. If $`vk_J^{sig} \notin roster_{active}`$: abort
    2. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
    3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
@@ -794,7 +795,7 @@ For message $m$, the sender:
 The server MUST reject a `SendMessage` submission if its $database$ has reached `MAX_MESSAGES` messages.
 
 > [!NOTE]
-> Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and omitting key bundles in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
+> Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and returning $`pks = \texttt{UNAVAILABLE}`$ in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
 >
 > The check in [step 5][fetched] does not reserve capacity: senders who request keys concurrently may each be served key bundles when capacity is not available for all their messages. This may lead to a case
 > in which the server rejects the later submissions, possibly after storing only some of a sender's per-recipient ciphertexts.
