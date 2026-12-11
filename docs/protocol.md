@@ -841,23 +841,20 @@ The server returns a fixed number of challenge pairs with the encryption ID and 
 ##### Fetch and decrypt flow
 
 A receiver knows their own keys, the newsroom's verification key $vk_{NR}^{sig}$, and
-the $roster$ and $pks$ they previously [fetched].
+the verified $roster$ they previously [fetched].
 
-|                                | Source                                                                            | Journalist                  |
-| ------------------------------ | --------------------------------------------------------------------------------- | --------------------------- |
-| Published by server            | $vk_{NR}^{sig}$                                                                   | $vk_{NR}^{sig}$             |
-| Published by server (optional) | $vk_{NR,prev}^{sig}$                                                              | $vk_{NR,prev}^{sig}$        |
-| Holds                          | $pk_R^{APKE}$                                                                     | $pk_{R,i}^{APKE} \forall i$ |
-|                                | $pk_R^{PKE}$                                                                      | $pk_{R,i}^{PKE} \forall i$  |
-|                                | $pk_R^{fetch}$                                                                    | $pk_R^{fetch}$              |
-|                                | $sk_R^{APKE}$                                                                     | $sk_{R,i}^{APKE} \forall i$ |
-|                                | $sk_R^{PKE}$                                                                      | $sk_{R,i}^{PKE} \forall i$  |
-|                                | $sk_R^{fetch}$                                                                    | $sk_R^{fetch}$              |
-| Holds (rotation period)        | $sk_{R,prev}^{fetch}, pk_{R,prev}^{fetch}, sk_{R,prev}^{PKE}, sk_{R,prev}^{APKE}$ |                             |
-| [Fetched][fetched] for all $J$ | $pk_{J,i}^{APKE_E}$                                                               | $pk_{J,i}^{APKE_E}$         |
-|                                | $pk_{J,i}^{PKE_E}$                                                                | $pk_{J,i}^{PKE_E}$          |
-|                                | $pk_J^{fetch}$                                                                    | $pk_J^{fetch}$              |
-|                                | $pk_J^{APKE}$                                                                     | $pk_J^{APKE}$               |
+|                                  | Source                                                                            | Journalist                  |
+| -------------------------------- | --------------------------------------------------------------------------------- | --------------------------- |
+| Published by server              | $vk_{NR}^{sig}$                                                                   | $vk_{NR}^{sig}$             |
+| Published by server (optional)   | $vk_{NR,prev}^{sig}$                                                              | $vk_{NR,prev}^{sig}$        |
+| Holds                            | $pk_R^{APKE}$                                                                     | $pk_{R,i}^{APKE} \forall i$ |
+|                                  | $pk_R^{PKE}$                                                                      | $pk_{R,i}^{PKE} \forall i$  |
+|                                  | $pk_R^{fetch}$                                                                    | $pk_R^{fetch}$              |
+|                                  | $sk_R^{APKE}$                                                                     | $sk_{R,i}^{APKE} \forall i$ |
+|                                  | $sk_R^{PKE}$                                                                      | $sk_{R,i}^{PKE} \forall i$  |
+|                                  | $sk_R^{fetch}$                                                                    | $sk_R^{fetch}$              |
+| Holds (rotation period)          | $sk_{R,prev}^{fetch}, pk_{R,prev}^{fetch}, sk_{R,prev}^{PKE}, sk_{R,prev}^{APKE}$ |                             |
+| Fetched ([RequestKeys][fetched]) | $roster$                                                                          | $roster$                    |
 
 Let $`N \gets (NR)`$ and $SK \gets (sk_R^{fetch})$. If the receiver computed $NR_{prev}$ in [step 5], set $`N \gets (NR,NR_{prev})`$ and, for a source, $SK \gets (sk_R^{fetch}, sk_{R,prev}^{fetch})$.
 
@@ -915,14 +912,16 @@ On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
      2. $`sk_R^{APKE} \gets sk_{R,i}^{APKE}`$
      3. $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
      4. If $pk_S^{APKE} \neq \bot$: break
-3. Set $pt \gets \bot$, and $`\forall n \in N`$:
+3. If $pk_S^{APKE} = \bot$, jump to step 9
+4. Set $pt \gets \bot$, and $`\forall n \in N`$:
    1. $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, n, pk_R^{fetch})`$ (see note)
    2. If $pt \neq \bot$: break
-4. If $pt = \bot$, jump to step 7.
-5. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
-6. If source: if $`\nexists (\_, \_, pk_S^{APKE}, s, \_, \_) \in roster`$ with $s \in \{\texttt{active}, \texttt{expired}\}$: discard message, continue
-7. $`fetched \gets fetched \cup \{cid\}`$
-8. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
+5. If $pt = \bot$, jump to step 9.
+6. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
+7. If $`\exists (\_, \_, pk_S^{APKE}, \texttt{revoked}, \_, \_) \in roster`$: discard message, jump to step 9
+8. If source: if $`(\_, \_, pk_S^{APKE}, \_, \_, \_) \notin roster`$, jump to step 9
+9. $`fetched \gets fetched \cup \{cid\}`$
+10. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
 
 > [!NOTE]
 > $\text{SD-APKE.AuthDec}()$ reconstructs the `info` parameter used by the sender by concatenating the PQ encapsulated shared secret, decrypted $`pk_S^{APKE}`$, and the receiver's own $`pk_R^{fetch}`$. See [info parameter][hpke info parameter].
