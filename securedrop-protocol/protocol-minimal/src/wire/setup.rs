@@ -49,6 +49,13 @@ pub struct JournalistSetupResponse {
     pub sig: Signature<NewsroomOnJournalist>,
 }
 
+#[derive(Debug)]
+#[cfg_attr(not(hax), derive(Serialize, Deserialize))]
+pub struct SignedJournalistEnrollmentBundle {
+    pub enrollment: Enrollment,
+    pub sig: Signature<NewsroomOnJournalist>,
+}
+
 /// Request from the journalist to the SecureDrop server for ephemeral key replenishment.
 ///
 /// Step 3.2 in the spec.
