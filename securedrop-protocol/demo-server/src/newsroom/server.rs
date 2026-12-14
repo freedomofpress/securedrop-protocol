@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
@@ -6,10 +7,27 @@ use axum::{
     Router,
     routing::{get, post},
 };
+use rand::Rng;
 use securedrop_demo_server::Server;
+use securedrop_protocol_minimal::keys::NewsroomKeyPair;
+use securedrop_protocol_minimal::{
+    Enrollment, Envelope, FpfOnNewsroom, NewsroomOnJournalist, Signature, SignedKeyBundlePublic,
+};
+
+use uuid::Uuid;
 
 use super::handlers::*;
 use super::{load_fpf_sig, load_keypair};
+
+pub type ServerMessageStore = HashMap<Uuid, Envelope>;
+
+/// An enrolled journalist's long term enrollment together with the newsroom's
+/// signature over their verifying key - together so it can be served to sources.
+#[derive(Clone)]
+pub(crate) struct EnrolledJournalist {
+    pub(crate) enrollment: Enrollment,
+    pub(crate) nr_sig: Signature<NewsroomOnJournalist>,
+}
 
 /// In-memory newsroom state
 ///
@@ -25,6 +43,10 @@ async fn serve(port: u16) -> Result<()> {
     let kp = load_keypair()?;
     let fpf_sig = load_fpf_sig()?;
 
+    let mut rng = rand::rng();
+    // For demo purposes, use seed server rng
+    let server_rng_seed = rng.next_u64();
+
     // todo: we might want to allow this?
     if fpf_sig.is_none() {
         eprintln!(
@@ -33,7 +55,11 @@ async fn serve(port: u16) -> Result<()> {
         );
     }
 
-    let state: AppState = Arc::new(Mutex::new(Server::with_newsroom_keys(kp, fpf_sig)));
+    let state: AppState = Arc::new(Mutex::new(Server::with_newsroom_keys(
+        kp,
+        fpf_sig,
+        server_rng_seed,
+    )));
 
     let app = Router::new()
         .route("/", get(|| async { "securedrop newsroom (demo)\n" }))
