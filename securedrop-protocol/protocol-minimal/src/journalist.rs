@@ -2,7 +2,6 @@ use alloc::vec::Vec;
 use rand_core::{CryptoRng, RngCore};
 
 use crate::VerifyingKey;
-use crate::api::Client;
 use crate::client::plaintext::Plaintext;
 use crate::keys::*;
 use crate::message::{
@@ -30,14 +29,14 @@ impl RestrictedApi for Journalist {}
 
 /// Journalists: ingredients.
 /// Journalists have a signing/verifying key, a reply key,
-/// a fetch key, and a collection of one-time key bundles
+/// a fetch key, and a collection of one-time key bundles.
+// TODO(#393): easy to mix up fpf pubkey and nr pubkey here, enforce with types
 pub struct Journalist {
     signing_key: SigningKey,
     fetch_key: DhFetchKeyPair,
     message_keys: Vec<MessageKeyBundle>,
     /// Long-term SD-APKE key tuple `(sk_J^APKE, pk_J^APKE)`
     reply_apke: MessageKeyPair,
-    session_storage: SessionStorage,
 }
 
 // Public-facing representation of a journalist
@@ -103,16 +102,6 @@ impl JournalistPublic for JournalistPublicView {
     }
 }
 
-impl Client for Journalist {
-    fn newsroom_verifying_key(&self) -> Option<&VerifyingKey> {
-        self.session_storage.nr_key.as_ref()
-    }
-
-    fn set_newsroom_verifying_key(&mut self, key: VerifyingKey) {
-        self.session_storage.nr_key = Some(key);
-    }
-}
-
 #[cfg_attr(hax, hax_lib::fstar::verification_status(lax))]
 fn signed_keybundle_publics(
     message_keys: &[MessageKeyBundle],
@@ -157,7 +146,7 @@ impl UserSecret for Journalist {
 }
 
 impl Enrollable for Journalist {
-    fn enroll(&self) -> Enrollment {
+    fn make_enrollment_bundle(&self) -> Enrollment {
         Enrollment {
             bundle: self.signed_longterm_key_bundle(),
             verification_key: self.signing_key.vk,
@@ -206,12 +195,6 @@ impl Journalist {
         }
         assert_eq!(key_bundles.len(), num_keybundles);
 
-        let session_storage = SessionStorage {
-            fpf_key: None,
-            nr_key: None,
-            fpf_signature: None,
-        };
-
         Self {
             signing_key,
             fetch_key: KeyPair {
@@ -220,7 +203,6 @@ impl Journalist {
             },
             reply_apke,
             message_keys: key_bundles,
-            session_storage,
         }
     }
 
@@ -294,11 +276,6 @@ impl Journalist {
             },
             reply_apke,
             message_keys: Vec::new(),
-            session_storage: SessionStorage {
-                fpf_key: None,
-                nr_key: None,
-                fpf_signature: None,
-            },
         })
     }
 
@@ -513,7 +490,7 @@ mod tests {
         let mut rng = ChaCha20Rng::seed_from_u64(7);
         let journalist = Journalist::new(&mut rng, 0);
         let req = JournalistSetupRequest {
-            enrollment: journalist.enroll(),
+            enrollment: journalist.make_enrollment_bundle(),
         };
         let json = serde_json::to_string(&req).expect("serialize");
         let restored: JournalistSetupRequest = serde_json::from_str(&json).expect("deserialize");
@@ -570,7 +547,7 @@ mod tests {
         let mut rng = ChaCha20Rng::seed_from_u64(666);
 
         let journalist = Journalist::new(&mut rng, 5);
-        let e = journalist.enroll();
+        let e = journalist.make_enrollment_bundle();
 
         journalist
             .signing_key()
@@ -653,7 +630,11 @@ mod tests {
             let mut journalist = Journalist::new(&mut rng, 0);
             journalist.generate_ephemeral_bundles(&mut rng, n);
 
-            let req = journalist.create_ephemeral_key_request();
+            let req = JournalistEphemeralKeyRequest {
+                bundles: journalist.signed_keybundles(),
+                verifying_key: journalist.signing_key().clone()
+            };
+
             let json = serde_json::to_string(&req).expect("serialize");
             let restored: JournalistEphemeralKeyRequest =
                 serde_json::from_str(&json).expect("deserialize");
