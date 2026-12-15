@@ -33,7 +33,7 @@ fn build_store(n: usize) -> Vec<([u8; 16], Envelope)> {
         .unwrap();
 
         let mut message_id = [0u8; 16];
-        message_id[..8].copy_from_slice(&(j as u64).to_le_bytes());
+        message_id[..8].copy_from_slice(&(j as u64).to_be_bytes());
         store.push((message_id, env));
     }
     store

@@ -6,7 +6,7 @@ pub struct Timestamp(pub u64);
 
 /// An index for an epoch.
 ///
-/// Serialized as a 4-byte little-endian unsigned integer.
+/// Serialized as a 4-byte big-endian unsigned integer.
 /// Used for indexing key bundles and server message storage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Epoch(u32);
@@ -40,12 +40,12 @@ impl Epoch {
         Self::from_timestamp(t) == Some(*self)
     }
 
-    pub fn to_le_bytes(&self) -> [u8; Self::LEN] {
-        self.0.to_le_bytes()
+    pub fn to_be_bytes(&self) -> [u8; Self::LEN] {
+        self.0.to_be_bytes()
     }
 
-    pub fn from_le_bytes(bytes: [u8; Self::LEN]) -> Self {
-        Self(u32::from_le_bytes(bytes))
+    pub fn from_be_bytes(bytes: [u8; Self::LEN]) -> Self {
+        Self(u32::from_be_bytes(bytes))
     }
 }
 
@@ -57,7 +57,7 @@ mod tests {
     proptest! {
         #[test]
         fn le_roundtrip(i in any::<u32>()) {
-            prop_assert_eq!(Epoch::from_le_bytes(Epoch(i).to_le_bytes()), Epoch(i));
+            prop_assert_eq!(Epoch::from_be_bytes(Epoch(i).to_be_bytes()), Epoch(i));
         }
     }
 
@@ -85,8 +85,11 @@ mod tests {
     }
 
     #[test]
-    fn test_encoding_is_u32_le() {
-        assert_eq!(Epoch(1).to_le_bytes(), [1, 0, 0, 0]);
-        assert_eq!(Epoch(0x04030201).to_le_bytes(), [1, 2, 3, 4]);
+    fn test_encoding_is_u32_be() {
+        assert_eq!(Epoch(1).to_be_bytes(), (1u32).to_be_bytes());
+        assert_eq!(
+            Epoch(0x04030201).to_be_bytes(),
+            (0x04030201u32).to_be_bytes()
+        );
     }
 }

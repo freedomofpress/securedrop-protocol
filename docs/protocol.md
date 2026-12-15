@@ -1039,7 +1039,7 @@ Len: 16 + 16 + 32 = 64 bytes * n challenges; server pads to fixed number of chal
 
 #### Epoch format
 
-All epoch values are serialized as unsigned 4 byte integers in little-endian.
+All epoch values are serialized as unsigned 4 byte integers in big-endian.
 
 ## Config
 
