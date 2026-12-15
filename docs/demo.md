@@ -12,46 +12,51 @@ There are three demo crates in the `securedrop-protocol` subfolder, one for the 
 
 We only need to do this once:
 
+```bash
+demo-server fpf init
+export FPF_VK=$(demo-server fpf show-vk | tee /dev/stderr)  # get the FPF verifying key FPF_VK to use in later steps
+demo-server newsroom init
+export NR_VK=$(demo-server newsroom show-vk | tee /dev/stderr)  # get the newsroom verifying key NR_VK
+export SIG=$(demo-server fpf sign-newsroom ${NR_VK})  # get a signature SIG from FPF
+demo-server newsroom set-fpf-sig ${SIG} --fpf-vk ${FPF_VK}  # this persists them
 ```
-$ demo-server fpf init
-$ demo-server fpf show-vk  # this gets you the FPF verifying key FPF_VK to use in later steps
-$ demo-server newsroom init
-$ demo-server newsroom show-vk  # this gets you the newsroom verifying key NR_VK
-$ demo-server fpf sign-newsroom <NR_VK>  # this gets us a signature SIG from FPF
-$ demo-server newsroom set-fpf-sig <SIG> --fpf-vk <FPF_VK>  # this persists them
-```
+
+The FPF verifying key and newsroom verifying key are saved locally.
 
 ## Demo flow
 
 Once you've set up the newsroom, you can start the server:
 
-```
-$ demo-server newsroom start
+```bash
+demo-server newsroom start
 ```
 
 You'll want to enroll at least one journalist and ensure they have ephemeral bundles:
 
-```
-$ journalist-cli init
-$ journalist-cli enroll
-$ journalist-cli replenish --count 10
+```bash
+journalist-cli init
+journalist-cli enroll
+journalist-cli replenish --count 10
 ```
 
 Generate a source identity:
 
-```
-$ source-cli generate
+```bash
+source-cli generate
 ```
 
 This gives you a passphrase.
 
 You can set that passphrase as `SOURCE_PASSPHRASE` (or it'll ask you in the CLI):
 
+```bash
+export FPF_VK=$(demo-server fpf show-vk)
+export SOURCE_PASSPHRASE="blah replace with passphrase"
+source-cli submit -m "hello hello" --fpf-vk ${FPF_VK}
+# Submitted to 1 journalist(s) at http://127.0.0.1:8000.
 ```
-$ export SOURCE_PASSPHRASE="blah my source passphrase here"
-$ source-cli submit -m "hello hello" --fpf-vk <FPF_VK>
-Submitted to 1 journalist(s) at http://127.0.0.1:8000.
 
+```text
 Message ID: a31008f9-3ada-4570-a327-2be264b3e228
 ```
 
@@ -59,17 +64,17 @@ It's a bit awkward to provide the FPF verifying key, but in a "real" client we w
 
 Journalists can fetch and display messages via:
 
-```
-$ journalist-cli fetch
-1 new message(s); 1 in inbox.
+```bash
+journalist-cli fetch
+# 1 new message(s); 1 in inbox.
 
-[a31008f9-3ada-4570-a327-2be264b3e228]
-hello hello
+# [a31008f9-3ada-4570-a327-2be264b3e228]
+# hello hello
 ```
 
-Similarly, one can reply via `journalist-cli reply` given the message ID, and sources can read replies via `source-cli fetch`:
+Similarly, one can reply via `journalist-cli reply` given the message ID `MSG_ID`, and sources can read replies via `source-cli fetch`:
 
-```
-$ journalist-cli reply --message-id a31008f9-3ada-4570-a327-2be264b3e228 -m "hi back"
-$ source-cli fetch --fpf-vk <FPF_VK>
+```bash
+journalist-cli reply --message-id ${MSG_ID} -m "hi back"
+source-cli fetch --fpf-vk ${FPF_VK}
 ```
