@@ -50,7 +50,8 @@ This gives you a passphrase.
 You can set that passphrase as `SOURCE_PASSPHRASE` (or it'll ask you in the CLI):
 
 ```bash
-export SOURCE_PASSPHRASE="better mushroom oblige stomach rose sense peanut supreme glory slender icon edit"
+export FPF_VK=$(demo-server fpf show-vk)
+export SOURCE_PASSPHRASE="blah replace with passphrase"
 source-cli submit -m "hello hello" --fpf-vk ${FPF_VK}
 # Submitted to 1 journalist(s) at http://127.0.0.1:8000.
 ```
