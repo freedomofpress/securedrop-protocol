@@ -73,7 +73,7 @@ impl JournalistSetupRequest {
         let sig: Signature<NewsroomOnJournalist> = newsroom_keys.sign(&vk_j.into_bytes());
         Ok(SignedJournalistEnrollmentBundle {
             enrollment: self.enrollment.clone(),
-            sig: sig,
+            sig,
         })
     }
 }

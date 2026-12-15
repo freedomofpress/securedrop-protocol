@@ -23,7 +23,7 @@ pub use common::HasRng;
 // for clients
 pub use client::{
     Api, ApplicationCallback, ApplicationCore, ClientApplicationData, ClientProtocol,
-    DefaultProtocol, JournalistApi, NetworkError, ProtocolError, Untrusted,
+    DefaultProtocol, JournalistApi, NetworkError, ProtocolError,
 };
 
 // For server implementors

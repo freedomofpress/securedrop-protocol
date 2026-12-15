@@ -53,6 +53,7 @@ use crate::{
 use alloc::{borrow::ToOwned, vec::Vec};
 use anyhow::{Error, Ok, anyhow};
 use rand_core::{CryptoRng, Rng};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// The following defines an application that runs SecureDrop Protocol.
@@ -168,13 +169,13 @@ impl<A: Api, P: ClientProtocol, C: ApplicationCallback, R: HasRng> ApplicationCo
     // should maybe have a separate type for CheckedKey/VerifiedKey and only accept that type
     pub fn verify_long_term(
         &self,
-        ltv: &[JournalistLongTermView],
+        ltv: Vec<JournalistLongTermView>,
         nr_key: &VerifyingKey,
     ) -> Result<Vec<JournalistLongTermView>, Error> {
-        let mut verified = Vec::with_capacity(ltv.len());
+        let mut verified: Vec<JournalistLongTermView> = Vec::with_capacity(ltv.len());
         for user in ltv {
-            P::verify_long_term(user, nr_key)?;
-            verified.push(user.clone());
+            P::verify_long_term(&user, nr_key)?;
+            verified.push(user);
         }
         Ok(verified)
     }
@@ -216,15 +217,12 @@ impl<A: Api, P: ClientProtocol, C: ApplicationCallback, R: HasRng> ApplicationCo
 
     pub fn send_message(
         &mut self,
-        untrustedinput: Untrusted<&[u8]>,
+        untrustedinput: &[u8],
         sender: &impl UserSecret,
         recipient: &impl UserPublic,
     ) -> Result<(), Error> {
-        // Placeholder, actual unwrap/sanitize/normalize should do something
-        let input = untrustedinput.0;
-
-        let env = P::encrypt_message(self.r.rng(), input, sender, recipient)?;
-        let resp = self.api.submit_message(env)?;
+        let env = P::encrypt_message(self.r.rng(), untrustedinput, sender, recipient)?;
+        self.api.submit_message(env)?;
 
         // placeholder, to fill with http status etc (but: not message id!)
         C::on_result(ClientApplicationData { data: Some(()) });
@@ -266,10 +264,6 @@ impl<A: JournalistApi, P: ClientProtocol, C: ApplicationCallback, R: HasRng>
         })
     }
 }
-
-// Stub, handle untrusted input, eg via `sanitize(in: Untrusted<T>) -> T` function
-#[derive(Clone)]
-pub struct Untrusted<T>(pub T);
 
 // Data returned to the client application
 pub struct ClientApplicationData<T> {

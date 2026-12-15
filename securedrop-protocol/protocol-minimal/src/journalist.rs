@@ -632,7 +632,7 @@ mod tests {
 
             let req = JournalistEphemeralKeyRequest {
                 bundles: journalist.signed_keybundles(),
-                verifying_key: journalist.signing_key().clone()
+                verifying_key: *journalist.signing_key()
             };
 
             let json = serde_json::to_string(&req).expect("serialize");
