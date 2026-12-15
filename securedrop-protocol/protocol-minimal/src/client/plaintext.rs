@@ -308,4 +308,15 @@ mod tests {
 
         assert!(from_bytes.unpad().is_err());
     }
+
+    #[test]
+    fn test_prefix_is_be() {
+        let pt = make_plaintext(b"hello");
+        let expected = (pt.len() as u32).to_be_bytes();
+        let padded = PaddedPlaintext::pad(pt).unwrap();
+        let mut bytes = padded.as_bytes().to_vec();
+
+        // Check prefix bytes
+        assert_eq!(bytes[0..4], expected);
+    }
 }

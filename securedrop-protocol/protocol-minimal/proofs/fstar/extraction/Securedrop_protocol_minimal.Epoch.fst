@@ -10,7 +10,7 @@ let v_EPOCH_SECS: u64 = (mk_u64 60 *! mk_u64 60 <: u64) *! mk_u64 24
 type t_Timestamp = | Timestamp : u64 -> t_Timestamp
 
 /// An index for an epoch.
-/// Serialized as a 4-byte little-endian unsigned integer.
+/// Serialized as a 4-byte big-endian unsigned integer.
 /// Used for indexing key bundles and server message storage.
 type t_Epoch = | Epoch : u32 -> t_Epoch
 
@@ -75,8 +75,8 @@ let impl_Epoch__contains (self: t_Epoch) (t: t_Timestamp) : bool =
   (impl_Epoch__from_timestamp t <: Core_models.Option.t_Option t_Epoch) =.
   (Core_models.Option.Option_Some self <: Core_models.Option.t_Option t_Epoch)
 
-let impl_Epoch__to_le_bytes (self: t_Epoch) : t_Array u8 (mk_usize 4) =
-  Core_models.Num.impl_u32__to_le_bytes self._0
+let impl_Epoch__to_be_bytes (self: t_Epoch) : t_Array u8 (mk_usize 4) =
+  Core_models.Num.impl_u32__to_be_bytes self._0
 
-let impl_Epoch__from_le_bytes (bytes: t_Array u8 (mk_usize 4)) : t_Epoch =
-  Epoch (Core_models.Num.impl_u32__from_le_bytes bytes) <: t_Epoch
+let impl_Epoch__from_be_bytes (bytes: t_Array u8 (mk_usize 4)) : t_Epoch =
+  Epoch (Core_models.Num.impl_u32__from_be_bytes bytes) <: t_Epoch
