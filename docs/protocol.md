@@ -688,13 +688,7 @@ On `RequestKeys`, the server:
 
 On receiving $`roster, pks`$, the sender:
 
-<<<<<<< HEAD
-
-1. # If $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}, \sigma_{FPF}^{NR}) = 0`$: abort
-1. If $`\sigma_{FPF}^{NR} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig}  \Vert \text{server\_id}, \sigma_{FPF}^{NR}) = 0`$: abort
-
->>>>>>> bb67b7a (spec: address binding with signature over server_id)
-
+1. If $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig} \Vert \text{server\_id}, \sigma_{FPF}^{NR}) = 0`$: abort
 2. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end}, \sigma_{FPF}^{rot}) = 0`$: abort
 3. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{Epoch}(t - \text{SKEW}_c) > e_{end}`$: set $`vk_{NR,prev}^{sig} \gets \bot`$
 4. $`seen_{roster}, seen_{pks} \gets \emptyset`$
