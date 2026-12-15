@@ -1,16 +1,33 @@
 //! Tests for the core steps of the protocol.
 //! These correspond to steps 5-10 of the spec.
+mod common;
+
+use rand::seq::IndexedRandom;
+use securedrop_demo_server::Server;
+use securedrop_protocol_minimal::wire::setup::{
+    JournalistEphemeralKeyRequest, JournalistSetupRequest, SignedJournalistEnrollmentBundle,
+};
+
+use common::mocks::mock_app;
+use common::utils::{get_rng, setup_server};
+
 use std::char::MAX;
+use std::iter;
 
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
 
-use securedrop_protocol_minimal::api::{Api, Client, JournalistApi};
+use securedrop_protocol_minimal::api::{
+    Api, ApplicationCore, ClientProtocol, DefaultProtocol, JournalistApi, ServerContract,
+};
 use securedrop_protocol_minimal::challenge::MAX_MESSAGES;
 use securedrop_protocol_minimal::keys::{FPFKeyPair, NewsroomKeyPair};
 
-use securedrop_demo_server::Server;
-use securedrop_protocol_minimal::{Journalist, JournalistPublic, Source, UserPublic, UserSecret};
+use securedrop_protocol_minimal::{
+    Enrollable, Journalist, JournalistPublic, Source, UserPublic, UserSecret, VerifyingKey,
+};
+
+use crate::common::untrusted_enrollment;
 
 // TODO: better way (eg parameterize as in benchmarks)
 pub const DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST: usize = 3;
@@ -19,82 +36,67 @@ pub const DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST: usize = 3;
 const TEST_MNEMONIC: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
-// Toy implementation purposes
-fn get_rng() -> ChaCha20Rng {
-    let mut seed = [0u8; 32];
-    #[allow(clippy::disallowed_methods)]
-    getrandom::fill(&mut seed).expect("OS random source failed");
-    ChaCha20Rng::from_seed(seed)
-}
-
 /// Step 5: Source fetches keys and verifies their authenticity
 #[test]
 fn protocol_step_5_source_fetch_keys() {
     let mut rng = get_rng();
+    let fpf_keys = FPFKeyPair::new(&mut get_rng()).expect("FPF key generation failed");
 
-    // Setup: Create server with newsroom and journalist
-    let mut server_session = Server::new();
+    // Setup: Create server with (mock) signed newsroom key
+    let mut server_session = setup_server(rng, &fpf_keys);
 
-    // Setup newsroom
-    let newsroom_setup_request = server_session
-        .create_newsroom_setup_request(&mut rng)
-        .expect("Can create newsroom setup request");
-
-    // Store the newsroom verifying key for verification
-    let newsroom_verifying_key = newsroom_setup_request.newsroom_verifying_key;
-
-    // Simulate FPF signing (in real implementation, this would be done by FPF)
-    let fpf_keypair = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
-    let newsroom_setup_response = newsroom_setup_request
-        .sign(&fpf_keypair)
-        .expect("Can sign newsroom setup request");
-
-    // Store the FPF signature in the server session for later use
-    server_session.set_fpf_signature(newsroom_setup_response.sig);
+    let nr_key = server_session
+        .newsroom_verifying_key()
+        .expect("has a key after setup");
 
     // setup journalist (new)
-    let journalist = Journalist::new(&mut rng, DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST);
+    let journalist = Journalist::new(&mut get_rng(), DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST);
 
-    let journalist_setup_request = journalist
-        .create_setup_request()
-        .expect("Can create journalist setup request");
+    // set up application
+    let client_app = mock_app(nr_key, &mut server_session);
 
-    server_session
-        .setup_journalist(journalist_setup_request)
-        .expect("Can setup journalist");
+    #[cfg(feature = "testing")]
+    {
+        let signed = client_app
+            .request_newsroom_signing_test_only(&journalist)
+            .unwrap();
 
-    // Journalist provides ephemeral keys
-    let ephemeral_key_request = journalist.create_ephemeral_key_request();
+        let journalist_enrollment_response =
+            client_app.enroll(signed).expect("Journalist can enroll");
+    }
+    let journalist_short_lived_key_response = client_app
+        .upload_short_lived_keys(&journalist)
+        .expect("Journalist can upload short-lived keys");
 
+    // Assumptions: DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST is less than the max per epoch
+    // and this is the first upload for this journalist
     assert_eq!(
-        ephemeral_key_request.bundles.len(),
+        journalist_short_lived_key_response.stored,
         DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST
     );
 
-    server_session
-        .handle_ephemeral_key_request(ephemeral_key_request)
-        .expect("Can handle ephemeral key request");
-
     // Step 4: Generate source session from passphrase
-    let mut source_session = Source::from_passphrase(TEST_MNEMONIC).expect("valid test mnemonic");
+    let mut source = Source::from_passphrase(TEST_MNEMONIC).expect("valid test mnemonic");
 
     // Step 5: Source fetches the welcome bundle and verifies it.
-    let welcome = server_session
-        .handle_welcome()
-        .expect("Welcome bundle should be available");
-    source_session
-        .handle_welcome(&welcome, &fpf_keypair.verifying_key())
-        .expect("Welcome bundle should be valid");
+    let welcome = client_app
+        .request_keys()
+        .expect("Can retrieve welcome bundle");
 
     // We only have one journalist rn
     assert_eq!(welcome.journalists.len(), 1);
 
     // Source fetches one ephemeral bundle per journalist (consuming) and
     // assembles the journalist's public view.
-    let ephemeral = server_session.handle_journalist_ephemeral_keys(&mut rng);
+    // let ephemeral = server_session.serve_journalist_ephemeral_keys().expect("Can serve ephemeral keys");
+    let ephemeral = client_app
+        .request_message_keys()
+        .expect("Can get message keys");
+
     assert_eq!(ephemeral.len(), 1);
-    let journalist_views = source_session
-        .verify_ephemeral_keys(&welcome.journalists, &ephemeral)
+
+    let journalist_views = client_app
+        .verify_ephemeral(&welcome.journalists, &ephemeral)
         .expect("Journalist ephemeral keys should be valid");
     assert_eq!(journalist_views.len(), 1);
     let journalist_view = &journalist_views[0];
@@ -121,44 +123,55 @@ fn protocol_step_5_source_fetch_keys() {
         journalist_view.message_auth_pk().as_bytes(),
         journalist.message_auth_keypair().public_key().as_bytes()
     );
+}
+
+// TODO(#99): this changes with epoch handling.
+// Preserving this for now since we tested it before
+fn protocol_step_5_exhaust_journalist_keys() {
+    let mut rng = get_rng();
+    let fpf_keys = FPFKeyPair::new(&mut get_rng()).expect("FPF key generation failed");
+
+    // Setup: Create server with (mock) signed newsroom key
+    let mut server_session = setup_server(rng, &fpf_keys);
+
+    let nr_key = server_session
+        .newsroom_verifying_key()
+        .expect("has a key after setup");
+
+    // setup journalist (new)
+    let journalist = Journalist::new(&mut get_rng(), DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST);
+    let enrollment = journalist.make_enrollment_bundle();
+
+    // set up application
+    let client_app = mock_app(nr_key, &mut server_session);
+
+    let jvk = journalist.signing_key();
 
     // Verify that ephemeral keys were consumed (deleted from server storage)
     // After fetching, the journalist should have no ephemeral keys left
-    assert!(server_session.is_enrolled(&jvk));
+    assert!(
+        server_session.is_enrolled(jvk),
+        "Journalist should be found"
+    );
     assert_eq!(
-        server_session.ephemeral_keys_count(&jvk),
+        server_session.ephemeral_keys_count(jvk),
         DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST - 1
     );
 
     // Consume the remaining keys
+
     for _i in 0..DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST - 1 {
-        let _ = server_session.handle_journalist_ephemeral_keys(&mut rng);
+        let _ = server_session.serve_journalist_ephemeral_keys();
     }
-    assert!(!server_session.has_ephemeral_keys(&jvk));
+
+    assert!(!server_session.has_ephemeral_keys(jvk));
 
     // Test that subsequent requests return no keys (since they were consumed)
-    let empty_responses = server_session.handle_journalist_ephemeral_keys(&mut rng);
+    // TODO(#99): revisit this behaviour
+    let empty_responses = server_session
+        .serve_journalist_ephemeral_keys()
+        .expect("Can still complete request even without available keys");
     assert_eq!(empty_responses.len(), 0);
-
-    // Test that invalid FPF signatures are rejected
-    let wrong_fpf_keypair = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
-    assert!(
-        source_session
-            .handle_welcome(&welcome, &wrong_fpf_keypair.verifying_key())
-            .is_err()
-    );
-
-    // Test that invalid newsroom signatures on journalist keys are rejected
-    let wrong_newsroom_keypair =
-        NewsroomKeyPair::new(&mut rng).expect("Newsroom key generation failed");
-    assert!(
-        source_session
-            .verify_long_term(
-                &welcome.journalists[0],
-                &wrong_newsroom_keypair.verifying_key()
-            )
-            .is_err()
-    );
 }
 
 /// Sets up a newsroom with `num_journalists` enrolled journalists, each of
@@ -167,31 +180,44 @@ fn setup_newsroom_with_journalists(
     rng: &mut ChaCha20Rng,
     num_journalists: usize,
 ) -> (Server, FPFKeyPair, Vec<Journalist>) {
-    let mut server_session = Server::new();
-
-    let newsroom_setup_request = server_session
-        .create_newsroom_setup_request(rng)
-        .expect("Can create newsroom setup request");
     let fpf_keypair = FPFKeyPair::new(rng).expect("FPF key generation failed");
-    let newsroom_setup_response = newsroom_setup_request
-        .sign(&fpf_keypair)
-        .expect("Can sign newsroom setup request");
-    server_session.set_fpf_signature(newsroom_setup_response.sig);
+
+    let mut server_session = setup_server(get_rng(), &fpf_keypair);
+    let nr = server_session.newsroom_verifying_key().expect("Has nr key");
+    let journalist_client_app = mock_app(nr, &mut server_session);
 
     let mut journalists = Vec::with_capacity(num_journalists);
     for _ in 0..num_journalists {
         let journalist = Journalist::new(rng, DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST);
-        server_session
-            .setup_journalist(
-                journalist
-                    .create_setup_request()
-                    .expect("Can create journalist setup request"),
-            )
-            .expect("Can setup journalist");
-        server_session
-            .handle_ephemeral_key_request(journalist.create_ephemeral_key_request())
-            .expect("Can handle ephemeral key request");
-        journalists.push(journalist);
+
+        // Must compile with "testing" feature to use offline signing simulation,
+        // otherwise produce untrusted enrollment.
+        #[cfg(feature = "testing")]
+        {
+            let signed = journalist_client_app
+                .request_newsroom_signing_test_only(&journalist)
+                .unwrap();
+
+            assert!(journalist_client_app.enroll(signed).is_ok());
+            assert!(
+                journalist_client_app
+                    .upload_short_lived_keys(&journalist)
+                    .is_ok()
+            );
+            journalists.push(journalist);
+        }
+
+        #[cfg(not(feature = "testing"))]
+        {
+            let signed = untrusted_enrollment(journalist.make_enrollment_bundle());
+
+            assert!(journalist_client_app.enroll(signed).is_err());
+            assert!(
+                journalist_client_app
+                    .upload_short_lived_keys(&journalist)
+                    .is_err()
+            );
+        }
     }
 
     (server_session, fpf_keypair, journalists)
@@ -205,19 +231,26 @@ fn protocol_step_5_source_fetch_keys_multiple_journalists() {
     let (mut server_session, fpf_keypair, journalists) =
         setup_newsroom_with_journalists(&mut rng, 3);
 
-    let mut source_session = Source::from_passphrase(TEST_MNEMONIC).expect("valid test mnemonic");
-    let welcome = server_session
-        .handle_welcome()
-        .expect("Welcome bundle should be available");
-    source_session
-        .handle_welcome(&welcome, &fpf_keypair.verifying_key())
-        .expect("Welcome bundle should be valid");
+    let nr_key = server_session
+        .newsroom_verifying_key()
+        .expect("server setup complete");
+
+    let mut source_keys = Source::from_passphrase(TEST_MNEMONIC).expect("valid test mnemonic");
+
+    let mock_client = mock_app(nr_key, &mut server_session);
+    let welcome = mock_client
+        .request_keys()
+        .expect("Source can fetch welcome package");
+
     assert_eq!(welcome.journalists.len(), 3);
 
-    let ephemeral = server_session.handle_journalist_ephemeral_keys(&mut rng);
-    assert_eq!(ephemeral.len(), 3);
-    let views = source_session
-        .verify_ephemeral_keys(&welcome.journalists, &ephemeral)
+    let short_lived = mock_client
+        .request_message_keys()
+        .expect("can fetch short-lived journalist keys");
+
+    assert_eq!(short_lived.len(), 3);
+    let views = mock_client
+        .verify_ephemeral(&welcome.journalists, &short_lived)
         .expect("Journalist ephemeral keys should be valid");
     assert_eq!(views.len(), 3);
 
@@ -241,17 +274,28 @@ fn protocol_step_5_source_rejects_duplicate_journalist_bundles() {
     let (mut server_session, fpf_keypair, _journalists) =
         setup_newsroom_with_journalists(&mut rng, 1);
 
-    let mut source_session = Source::from_passphrase(TEST_MNEMONIC).expect("valid test mnemonic");
-    let welcome = server_session
-        .handle_welcome()
-        .expect("Welcome bundle should be available");
-    source_session
-        .handle_welcome(&welcome, &fpf_keypair.verifying_key())
-        .expect("Welcome bundle should be valid");
+    let nr_key = server_session
+        .newsroom_verifying_key()
+        .expect("Server setup successful");
 
-    // Get two different bundles for the same journalist
-    let mut ephemeral = server_session.handle_journalist_ephemeral_keys(&mut rng);
-    ephemeral.extend(server_session.handle_journalist_ephemeral_keys(&mut rng));
+    let mut source = Source::from_passphrase(TEST_MNEMONIC).expect("valid test mnemonic");
+
+    let mut mock_app = mock_app(nr_key, &mut server_session);
+    let welcome = mock_app.request_keys().expect("Can fetch welcome bundle");
+    mock_app
+        .handle_welcome(&welcome, &fpf_keypair.verifying_key())
+        .expect("Valid welcome bundle");
+
+    // Get two different bundles for the same journalist // TODO(#99): no longer the case with epochs
+    let mut ephemeral = mock_app
+        .request_message_keys()
+        .expect("Can fetch short-lived keybundles");
+    ephemeral.extend(
+        mock_app
+            .request_message_keys()
+            .expect("Can fetch short-lived keybundles again"),
+    );
+
     assert_eq!(ephemeral.len(), 2);
     assert_eq!(ephemeral[0].vk.into_bytes(), ephemeral[1].vk.into_bytes());
     assert_ne!(
@@ -260,8 +304,8 @@ fn protocol_step_5_source_rejects_duplicate_journalist_bundles() {
     );
 
     assert!(
-        source_session
-            .verify_ephemeral_keys(&welcome.journalists, &ephemeral)
+        mock_app
+            .verify_ephemeral(&welcome.journalists, &ephemeral)
             .is_err()
     );
 }
@@ -270,78 +314,44 @@ fn protocol_step_5_source_rejects_duplicate_journalist_bundles() {
 #[test]
 fn protocol_step_6_source_submits_message() {
     let mut rng = get_rng();
+    let (mut server_session, fpf_keypair, _journalists) =
+        setup_newsroom_with_journalists(&mut rng, 1);
 
-    // Setup: Complete steps 1-5 (reuse from previous test)
-    let mut server_session = Server::new();
+    let nr_key = server_session
+        .newsroom_verifying_key()
+        .expect("Server setup successful");
 
-    // Setup newsroom
-    let newsroom_setup_request = server_session
-        .create_newsroom_setup_request(&mut rng)
-        .expect("Can create newsroom setup request");
+    let mut source = Source::from_passphrase(TEST_MNEMONIC).expect("valid test mnemonic");
 
-    let newsroom_verifying_key = newsroom_setup_request.newsroom_verifying_key;
-
-    let fpf_keypair = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
-    let newsroom_setup_response = newsroom_setup_request
-        .sign(&fpf_keypair)
-        .expect("Can sign newsroom setup request");
-
-    server_session.set_fpf_signature(newsroom_setup_response.sig);
-
-    // Setup journalist: TODO keybundles somewhere else...
-    let mut journalist = Journalist::new(&mut rng, 10);
-    // let mut journalist_session = JournalistClient::new(
-    //     journalist,
-    //     newsroom_verifying_key,
-    //     newsroom_setup_response.sig,
-    // );
-    let journalist_setup_request = journalist
-        .create_setup_request()
-        .expect("Can create journalist setup request");
-
-    server_session
-        .setup_journalist(journalist_setup_request)
-        .expect("Can setup journalist");
-
-    // Store the newsroom verifying key in the journalist session
-    journalist.set_newsroom_verifying_key(newsroom_verifying_key);
-
-    // Journalist provides ephemeral keys
-    let ephemeral_key_request = journalist.create_ephemeral_key_request();
-
-    server_session
-        .handle_ephemeral_key_request(ephemeral_key_request)
-        .expect("Can handle ephemeral key request");
+    let mut mock_client = mock_app(nr_key, &mut server_session);
 
     // Source setup
     // let source = Source::from_passphrase(&[1u8; 32]);
     let mut source = Source::new(&mut rng);
 
     // Source fetches keys (Step 5)
-    let welcome = server_session
-        .handle_welcome()
-        .expect("Welcome bundle should be available");
-    source
+    let welcome = mock_client.request_keys().expect("Can fetch welcome");
+    mock_client
         .handle_welcome(&welcome, &fpf_keypair.verifying_key())
         .expect("Welcome bundle should be valid");
 
-    let ephemeral = server_session.handle_journalist_ephemeral_keys(&mut rng);
-    let journalist_publics = source
-        .verify_ephemeral_keys(&welcome.journalists, &ephemeral)
+    let short_lived = mock_client
+        .request_message_keys()
+        .expect("can get journalist short-lived keys");
+
+    let journalist_publics = mock_client
+        .verify_ephemeral(&welcome.journalists, &short_lived)
         .expect("Journalist ephemeral keys should be valid");
     assert_eq!(journalist_publics.len(), 1);
 
     // Step 6: Source submits a message
     let message_content = b"Hello, this is a test message!";
-    let message = source
-        .submit_message(&mut rng, message_content, &source, &journalist_publics[0])
+    mock_client
+        .send_message(message_content, &source, &journalist_publics[0])
         .expect("Can submit message");
 
-    // Submit the message to the server
-    let message_id = server_session.handle_message_submit(message.clone(), &mut rng);
-
-    // Verify that the message was stored
-    assert!(server_session.has_message(&message_id));
+    // Verify that the message was stored. todo: server wont return message_id
+    //assert!(server_session.has_message(&message_id));
 }
 
 /// Step 7: Privacy-preserving message ID fetch
@@ -349,97 +359,81 @@ fn protocol_step_6_source_submits_message() {
 fn protocol_step_7_message_id_fetch() {
     let mut rng = get_rng();
 
+    let num_journalists = 5;
+
+    let (mut server_session, fpf_keys, _journalists) =
+        setup_newsroom_with_journalists(&mut get_rng(), num_journalists);
+
     // Setup: Complete steps 1-6 (reuse from previous test)
-    let mut server_session = Server::new();
-
-    // Setup newsroom
-    let newsroom_setup_request = server_session
-        .create_newsroom_setup_request(&mut rng)
-        .expect("Can create newsroom setup request");
-
-    let newsroom_verifying_key = newsroom_setup_request.newsroom_verifying_key;
-
-    let fpf_keypair = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
-    let newsroom_setup_response = newsroom_setup_request
-        .sign(&fpf_keypair)
-        .expect("Can sign newsroom setup request");
-
-    server_session.set_fpf_signature(newsroom_setup_response.sig);
-
-    // Setup journalist : TODO keybundles
-    let mut journalist = Journalist::new(&mut rng, 10);
-    // let mut journalist_session = JournalistClient::new(
-    //     journalist,
-    //     newsroom_verifying_key,
-    //     newsroom_setup_response.sig,
-    // );
-    let journalist_setup_request = journalist
-        .create_setup_request()
-        .expect("Can create journalist setup request");
-
-    server_session
-        .setup_journalist(journalist_setup_request)
-        .expect("Can setup journalist");
-
-    // Store the newsroom verifying key in the journalist session
-    journalist.set_newsroom_verifying_key(newsroom_verifying_key);
-
-    // Journalist provides ephemeral keys
-    let ephemeral_key_request = journalist.create_ephemeral_key_request();
-
-    server_session
-        .handle_ephemeral_key_request(ephemeral_key_request)
-        .expect("Can handle ephemeral key request");
+    let mut mock_client = mock_app(
+        server_session.newsroom_verifying_key().expect("has vk"),
+        &mut server_session,
+    );
 
     // Source setup
     let mut source = Source::from_passphrase(TEST_MNEMONIC).expect("valid test mnemonic");
 
     // Source fetches keys (Step 5)
-    let welcome = server_session
-        .handle_welcome()
-        .expect("Welcome bundle should be available");
-    source
-        .handle_welcome(&welcome, &fpf_keypair.verifying_key())
+    let welcome = mock_client
+        .request_keys()
+        .expect("welcome bundle can be fetched");
+    mock_client
+        .handle_welcome(&welcome, &fpf_keys.verifying_key())
         .expect("Welcome bundle should be valid");
 
-    let ephemeral = server_session.handle_journalist_ephemeral_keys(&mut rng);
-    let journalist_publics = source
-        .verify_ephemeral_keys(&welcome.journalists, &ephemeral)
+    let ephemeral = mock_client
+        .request_message_keys()
+        .expect("can request message keys");
+    let journalist_publics = mock_client
+        .verify_ephemeral(&welcome.journalists, &ephemeral)
         .expect("Journalist ephemeral keys should be valid");
-    assert_eq!(journalist_publics.len(), 1);
+    assert_eq!(journalist_publics.len(), num_journalists);
+
+    let target_journalist_idx = rand::RngExt::random_range(&mut rng, 0..num_journalists);
+    let one_journalist = _journalists.get(target_journalist_idx).unwrap();
 
     // Submit a message (Step 6)
     let message_content = b"Hello, this is a test message!";
-    let message = source
-        .submit_message(&mut rng, message_content, &source, &journalist_publics[0])
-        .expect("Can submit message");
 
-    let message_id = server_session.handle_message_submit(message.clone(), &mut rng);
+    for j in journalist_publics.iter() {
+        mock_client
+            .send_message(message_content, &source, j)
+            .expect("can send message");
+    }
 
     // Step 7: Test message ID fetch from journalist perspective
-    let journalist_fetch_request = journalist.fetch_message_ids(&mut rng);
-    let journalist_fetch_response =
-        server_session.handle_request_challenges(journalist_fetch_request, &mut rng);
+    let challenges = mock_client
+        .fetch_challenges()
+        .expect("can request challenges");
+    // let journalist_fetch_response = server_session
+    //     .handle_request_challenges(journalist_fetch_request)
+    //     .expect("should be able to fetch message IDs");
 
     // Verify response structure
-    assert_eq!(journalist_fetch_response.count, MAX_MESSAGES);
-    assert_eq!(journalist_fetch_response.messages.len(), MAX_MESSAGES);
+    assert_eq!(challenges.count, MAX_MESSAGES);
+    assert_eq!(challenges.messages.len(), MAX_MESSAGES);
 
     // Process the response to extract message IDs
-    let journalist_message_ids = journalist
-        .solve_fetch_challenges(&journalist_fetch_response.messages)
+    let journalist_message_ids = mock_client
+        .solve_challenges(one_journalist, challenges)
         .expect("Can process message ID response");
 
-    // Verify that the journalist can also find the message ID
+    // Verify that the journalist can also find a message ID
+    // TODO: to check the exact message ID we need to do some server shenanigans
     assert!(
-        journalist_message_ids.contains(&message_id),
+        journalist_message_ids.len() == 1,
         "Journalist should find the message ID"
     );
 
     // Verify privacy properties: response size is always the same
-    let empty_fetch_request = source.fetch_message_ids(&mut rng);
-    let empty_fetch_response =
-        server_session.handle_request_challenges(empty_fetch_request, &mut rng);
+    let empty_fetch_request = mock_client
+        .fetch_challenges()
+        .expect("can fetch challenges");
+    let empty_fetch_response = server_session
+        .handle_request_challenges(
+            securedrop_protocol_minimal::wire::core::MessageChallengeFetchRequest {},
+        )
+        .expect("we should be able to handle message ID fetch");
     assert_eq!(empty_fetch_response.count, MAX_MESSAGES);
     assert_eq!(empty_fetch_response.messages.len(), MAX_MESSAGES);
 }

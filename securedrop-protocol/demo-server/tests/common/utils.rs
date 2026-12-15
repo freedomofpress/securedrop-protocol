@@ -38,21 +38,19 @@ pub(crate) fn setup_server(mut rng: ChaCha20Rng, fpf_keys: &FPFKeyPair) -> Serve
 
     // Simulate FPF signing (in real implementation, this would be done by FPF)
     let setup_response = newsroom_setup
-        .sign(&fpf_keys)
+        .sign(fpf_keys)
         .expect("Signing should not fail");
 
     assert!(
         fpf_keys
             .verifying_key()
-            .verify(&newsroom_vk.clone().into_bytes(), &setup_response.sig)
+            .verify(&newsroom_vk.into_bytes(), &setup_response.sig)
             .is_ok()
     );
 
     let rand_seed = rng.next_u64();
-    let server_session =
-        Server::with_newsroom_keys(newsroom_keypair, Some(setup_response.sig), rand_seed);
 
-    server_session
+    Server::with_newsroom_keys(newsroom_keypair, Some(setup_response.sig), rand_seed)
 }
 
 pub fn untrusted_enrollment(enrollment: Enrollment) -> SignedJournalistEnrollmentBundle {

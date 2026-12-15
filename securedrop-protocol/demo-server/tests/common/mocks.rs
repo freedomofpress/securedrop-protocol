@@ -71,7 +71,7 @@ impl Api for MockApi<'_> {
         &self,
         req: securedrop_protocol_minimal::wire::core::MessageFetchRequest,
     ) -> Result<Option<securedrop_protocol_minimal::Envelope>, NetworkError> {
-        Ok(self.0.borrow().handle_message_fetch(req)?)
+        self.0.borrow().handle_message_fetch(req)
     }
 
     fn submit_message(
