@@ -7,6 +7,7 @@ use securedrop_protocol_minimal::api::Api;
 use securedrop_protocol_minimal::client::message::decrypt_with_sender;
 use securedrop_protocol_minimal::wire::core::MessageChallengeFetchResponse;
 
+use crate::application::application;
 use crate::storage::{InboxEntry, load_ephemeral_secrets, load_inbox, load_journalist, save_inbox};
 
 pub(crate) fn fetch(server: &str) -> Result<()> {
@@ -15,7 +16,7 @@ pub(crate) fn fetch(server: &str) -> Result<()> {
     let mut journalist = load_journalist()?;
     journalist.load_ephemeral_bundles(load_ephemeral_secrets()?);
 
-    let client = reqwest::blocking::Client::new();
+    let app = application(server);
 
     // This avoids fetching the same message multiple times in a single fetch (in case of decryption failures). The failed IDs may be better to store in the Inbox.
     let mut fetched: HashSet<String> = HashSet::new();
@@ -26,16 +27,9 @@ pub(crate) fn fetch(server: &str) -> Result<()> {
     // download at most one new message, then repeat from `RequestMessages` while
     // anything remains
     loop {
-        let challenges: MessageChallengeFetchResponse = client
-            .get(format!("{server}/challenges"))
-            .send()
-            .with_context(|| format!("fetching {server}/challenges"))?
-            .error_for_status()
-            .context("newsroom rejected challenge request")?
-            .json()?;
-        let cids = journalist
-            .solve_fetch_challenges(&challenges.messages)
-            .context("solving fetch challenges")?;
+        let challenges: MessageChallengeFetchResponse = app.fetch_challenges()?;
+
+        let cids = app.solve_challenges(&journalist, challenges)?;
 
         let Some(id) = cids.into_iter().find(|cid| {
             !inbox.iter().any(|e| e.message_id == cid.to_string())
@@ -45,13 +39,10 @@ pub(crate) fn fetch(server: &str) -> Result<()> {
         };
         let id_str = id.to_string();
 
-        let envelope: Envelope = client
-            .get(format!("{server}/messages/{id}"))
-            .send()
-            .with_context(|| format!("fetching message {id}"))?
-            .error_for_status()
-            .context("newsroom rejected message download")?
-            .json()?;
+        let envelope: Envelope = app
+            .fetch_message(id)?
+            .context("No matching message id found")?;
+
         fetched.insert(id.to_string());
 
         // TODO(#408): once decrypted, the ephemeral key bundle this message

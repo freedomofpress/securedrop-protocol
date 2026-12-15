@@ -9,6 +9,7 @@ use securedrop_protocol_minimal::{
 };
 use serde::Deserialize;
 
+use crate::application::application;
 use crate::storage::{load_inbox, load_journalist, load_newsroom_vk};
 
 #[derive(Deserialize)]
@@ -33,94 +34,40 @@ pub(crate) fn reply(server: &str, message_id: &str, message: &str) -> Result<()>
     );
 
     let newsroom_vk = load_newsroom_vk()?;
-    let client = reqwest::blocking::Client::new();
 
-    // Welcome bundle - we need this for our fellow journos
-    let welcome: WelcomeBundle = client
-        .get(format!("{server}/welcome"))
-        .send()
-        .with_context(|| format!("fetching {server}/welcome"))?
-        .error_for_status()
-        .context("newsroom rejected welcome request")?
-        .json()?;
-    let ephemeral: Vec<JournalistEphemeralKeys> = client
-        .get(format!("{server}/journalists/keys"))
-        .send()
-        .with_context(|| format!("fetching {server}/journalists/keys"))?
-        .error_for_status()
-        .context("newsroom rejected ephemeral key request")?
-        .json()?;
+    let mut app = application("http://127.0.0.1:8000");
+    let welcome: WelcomeBundle = app.request_keys()?;
+    let journalists = welcome.journalists;
+    let all = app.verify_long_term(journalists, &welcome.newsroom_verifying_key)?;
 
-    // verify long-term keys of other journalists
-    let others: Vec<JournalistLongTermView> = welcome
-        .journalists
-        .into_iter()
-        .filter(|j| j.vk.into_bytes() != own_vk)
-        .map(|j| {
-            journalist
-                .verify_long_term(&j, &newsroom_vk)
-                .context("journalist long-term keys failed verification")?;
-            Ok(j)
-        })
-        .collect::<Result<_>>()?;
-    let other_journalists = journalist
-        .verify_ephemeral_keys(&others, &ephemeral)
-        .context("journalists one-time key failed verification")?;
+    let short_lived = app.request_message_keys()?;
+
+    // send to all but self
+    let signing_key_bytes = journalist.signing_key().into_bytes();
+
+    let all_others: Vec<_> = all
+        .iter()
+        .filter(|i| i.vk.into_bytes() != signing_key_bytes)
+        .cloned()
+        .collect();
+
+    let recipients_short_lived = app.verify_ephemeral(&all_others, &short_lived)?;
 
     // Send the reply to the source and to every other journalist so they have the convo history
     let mut rng = rand::rng();
-    let mut message_ids = Vec::new();
-    message_ids.push(send_reply(
-        &client,
-        server,
-        &journalist,
-        &source,
-        message,
-        &mut rng,
-    )?);
-    for view in &other_journalists {
-        message_ids.push(send_reply(
-            &client,
-            server,
-            &journalist,
-            view,
-            message,
-            &mut rng,
-        )?);
+    let mut message_ids = 0; // no longer returned on submit, and they shouldn't be
+    let untrusted_message_bytes = message.as_bytes();
+    app.send_message(untrusted_message_bytes, &journalist, &source);
+    message_ids += 1;
+    for view in recipients_short_lived {
+        app.send_message(untrusted_message_bytes, &journalist, &view)?;
+        message_ids += 1;
     }
 
     println!(
         "Reply submitted to {} recipient(s) (source + {} other journalist(s)) at {server}.\n",
-        message_ids.len(),
-        message_ids.len() - 1
+        message_ids,
+        message_ids - 1
     );
-    for id in &message_ids {
-        println!("Message ID: {id}");
-    }
     Ok(())
-}
-
-/// Encrypt `message` from the journalist to one recipient and submit the envelope,
-/// returning the message ID.
-fn send_reply<R: RngCore + CryptoRng, P: UserPublic>(
-    client: &reqwest::blocking::Client,
-    server: &str,
-    journalist: &Journalist,
-    recipient: &P,
-    message: &str,
-    rng: &mut R,
-) -> Result<String> {
-    let envelope = journalist
-        .submit_message(rng, message.as_bytes(), journalist, recipient)
-        .context("encrypting reply")?;
-
-    let submitted: MessageSubmitResponse = client
-        .post(format!("{server}/messages"))
-        .json(&envelope)
-        .send()
-        .context("submitting reply")?
-        .error_for_status()
-        .context("newsroom rejected reply")?
-        .json()?;
-    Ok(submitted.message_id)
 }

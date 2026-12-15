@@ -8,6 +8,7 @@ use securedrop_protocol_minimal::wire::setup::{
 };
 use securedrop_protocol_minimal::{Enrollable, Journalist};
 
+use crate::application::application;
 use crate::storage::{
     append_ephemeral_secrets, load_journalist, long_term_path, newsroom_sig_path, newsroom_vk_path,
     write_secret,
@@ -50,50 +51,46 @@ pub(crate) fn enroll(server: &str, force: bool) -> Result<()> {
     }
 
     let journalist = load_journalist()?;
-    let client = reqwest::blocking::Client::new();
 
-    // fetch the newsroom welcome bundle to learn the newsroom verifying key
-    // (clients should pin this out of band).
-    let welcome: WelcomeBundle = client
-        .get(format!("{server}/welcome"))
-        .send()
-        .with_context(|| format!("fetching {server}/welcome"))?
-        .error_for_status()?
-        .json()?;
+    let app = application(server);
+    let welcome = app.request_keys()?;
+
     let vk_nr = welcome.newsroom_verifying_key;
     let vk_nr_bytes = vk_nr.into_bytes();
 
-    // send our enrollment to the newsroom
     let request = JournalistSetupRequest {
-        enrollment: journalist.enroll(),
+        enrollment: journalist.make_enrollment_bundle(),
     };
-    let response: JournalistSetupResponse = client
-        .post(format!("{server}/newsroom/journalists/enroll"))
-        .json(&request)
-        .send()
-        .context("posting enrollment")?
-        .error_for_status()
-        .context("newsroom rejected enrollment")?
-        .json()?;
 
-    let vk_j_bytes = (*journalist.signing_key()).into_bytes();
-    vk_nr
-        .verify(&vk_j_bytes, &response.sig)
-        .context("newsroom signature does not verify against the fetched vk_NR")?;
+    #[cfg(feature = "testing")]
+    {
+        let signed = app.request_newsroom_signing_test_only(&journalist)?;
+        let signature_bytes = signed.sig.as_bytes();
 
-    if let Some(parent) = sig_path.parent() {
-        fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        let vk_j_bytes = (*journalist.signing_key()).into_bytes();
+        vk_nr
+            .verify(&vk_j_bytes, &signed.sig)
+            .context("newsroom signature does not verify against the fetched vk_NR")?;
+
+        app.enroll(signed)?;
+
+        if let Some(parent) = sig_path.parent() {
+            fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        }
+
+        write_secret(&vk_path, &vk_nr_bytes)?;
+        write_secret(&sig_path, &signature_bytes)?;
+
+        println!("Enrolled with newsroom at {server}.\n");
+        println!("Newsroom verifying key: {}", hex::encode(vk_nr_bytes));
+        println!("Newsroom signature:     {}", hex::encode(signature_bytes));
+
+        Ok(())
     }
-    write_secret(&vk_path, &vk_nr_bytes)?;
-    write_secret(&sig_path, &response.sig.as_bytes())?;
-
-    println!("Enrolled with newsroom at {server}.\n");
-    println!("Newsroom verifying key: {}", hex::encode(vk_nr_bytes));
-    println!(
-        "Newsroom signature:     {}",
-        hex::encode(response.sig.as_bytes())
-    );
-    Ok(())
+    #[cfg(not(feature = "testing"))]
+    {
+        bail!("Must sign offline or run with --features testing for online signing.")
+    }
 }
 
 pub(crate) fn replenish(server: &str, count: usize) -> Result<()> {
@@ -104,18 +101,12 @@ pub(crate) fn replenish(server: &str, count: usize) -> Result<()> {
 
     let mut journalist = load_journalist()?;
     let mut rng = rand::rng();
+
+    let mut app = application(server);
+
     journalist.generate_ephemeral_bundles(&mut rng, count);
 
-    let request = journalist.create_ephemeral_key_request();
-    let client = reqwest::blocking::Client::new();
-    let response: JournalistEphemeralKeyResponse = client
-        .post(format!("{server}/newsroom/journalists/keys"))
-        .json(&request)
-        .send()
-        .context("posting ephemeral keys")?
-        .error_for_status()
-        .context("newsroom rejected ephemeral key replenishment")?
-        .json()?;
+    let response = app.upload_short_lived_keys(&journalist)?;
 
     // We save the secrets so we can use them later
     append_ephemeral_secrets(&journalist.ephemeral_bundle_bytes())?;
