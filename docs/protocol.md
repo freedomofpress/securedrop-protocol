@@ -921,7 +921,7 @@ On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
 5. If $pt = \bot$, jump to step 9.
 6. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
 7. If $`\exists (\_, \_, pk_S^{APKE}, \texttt{revoked}, \_, \_) \in roster`$: discard message, jump to step 9
-8. If source: if $`(\_, \_, pk_S^{APKE}, \_, \_, \_) \notin roster`$, jump to step 9
+8. If source: if $`(\_, \_, pk_S^{APKE}, \_, \_, \_) \notin roster`$, discard message, jump to step 9
 9. $`fetched \gets fetched \cup \{cid\}`$
 10. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
 
