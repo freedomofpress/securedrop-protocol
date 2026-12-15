@@ -58,6 +58,10 @@ Install the Rust toolchain. Use `make help` from the project root to see availab
 
 Lint tools are installed in the `lint-tools` directory to avoid interfering with the user's system dependencies; cargo will suggest adding the directory to your $PATH, but that's not required.
 
+### Demo
+
+See [the demo walkthrough](./docs/demo.md) for how to run the demo server, journalist client, and source client end to end.
+
 ### Dependencies/Supply Chain
 
 The project uses [`cargo vet`](https://mozilla.github.io/cargo-vet/) and [`cargo deny`](https://embarkstudios.github.io/cargo-deny/) for different forms of dependency auditing.
