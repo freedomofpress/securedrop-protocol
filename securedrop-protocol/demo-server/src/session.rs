@@ -229,11 +229,10 @@ impl ServerContract for Server {
 
     /// Returns the newsroom verifying key, if one has been generated.
     fn newsroom_verifying_key(&self) -> Result<VerifyingKey, anyhow::Error> {
-        Ok(self
-            .newsroom_keys
+        self.newsroom_keys
             .as_ref()
             .map(|keys| keys.verifying_key())
-            .ok_or(anyhow!("Missing NR key"))?)
+            .ok_or(anyhow!("Missing NR key"))
     }
 
     // Offline signing, simulated online for test purposes
@@ -268,7 +267,7 @@ impl Server {
         Self {
             rng: ChaCha20Rng::seed_from_u64(rand_seed),
             newsroom_keys: Some(newsroom_keys),
-            signature: signature,
+            signature,
             journalists: HashMap::new(),
             ephemeral_keys: HashMap::new(),
             messages: HashMap::new(),

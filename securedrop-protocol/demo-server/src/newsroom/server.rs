@@ -61,7 +61,17 @@ async fn serve(port: u16) -> Result<()> {
         server_rng_seed,
     )));
 
-    let app = Router::new()
+    #[cfg(feature = "testing")]
+    {
+        println!("*** features: testing feature enabled (journalist auto-enrollment) ***");
+    }
+
+    #[cfg(not(feature = "testing"))]
+    println!(
+        "*** features: testing feature disabled.***\n offline signing required for journalist enrollment."
+    );
+
+    let mut app = Router::new()
         .route("/", get(|| async { "securedrop newsroom (demo)\n" }))
         .route("/welcome", get(get_welcome))
         .route("/newsroom/journalists/enroll", post(post_enroll))
@@ -69,8 +79,17 @@ async fn serve(port: u16) -> Result<()> {
         .route("/journalists/keys", get(get_journalist_ephemeral_keys))
         .route("/messages", post(post_message))
         .route("/messages/{id}", get(get_message))
-        .route("/challenges", get(get_challenges))
-        .with_state(state);
+        .route("/challenges", get(get_challenges));
+
+    #[cfg(feature = "testing")]
+    {
+        app = app.route(
+            "/newsroom/journalists/sign",
+            post(post_sign_journalist_testing_only),
+        );
+    }
+
+    let app = app.with_state(state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let listener = tokio::net::TcpListener::bind(addr)

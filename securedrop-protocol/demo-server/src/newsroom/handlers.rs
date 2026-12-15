@@ -147,3 +147,22 @@ pub(crate) async fn get_message(
         .map(Json)
         .ok_or((StatusCode::NOT_FOUND, "no such message".to_string()))
 }
+
+#[cfg(feature = "testing")]
+pub(crate) async fn post_sign_journalist_testing_only(
+    State(state): State<AppState>,
+    Json(request): Json<JournalistSetupRequest>,
+) -> Result<Json<SignedJournalistEnrollmentBundle>, (StatusCode, String)> {
+    let result = state
+        .lock()
+        .expect("server mutex poisoned")
+        .sign_journalist_enrollment(request)
+        .map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                "Can sign journalist enrollment".to_string(),
+            )
+        })?;
+
+    Ok(Json(result))
+}
