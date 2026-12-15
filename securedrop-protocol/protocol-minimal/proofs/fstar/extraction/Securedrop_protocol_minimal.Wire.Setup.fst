@@ -57,6 +57,19 @@ val impl_3': Core_models.Fmt.t_Debug t_JournalistSetupResponse
 unfold
 let impl_3 = impl_3'
 
+type t_SignedJournalistEnrollmentBundle = {
+  f_enrollment:Securedrop_protocol_minimal.Wire.Enrollment.t_Enrollment;
+  f_sig:Securedrop_protocol_minimal.Schemes.Sign.t_Signature
+  Securedrop_protocol_minimal.Schemes.Sign.t_NewsroomOnJournalist
+}
+
+[@@ FStar.Tactics.Typeclasses.tcinstance]
+assume
+val impl_4': Core_models.Fmt.t_Debug t_SignedJournalistEnrollmentBundle
+
+unfold
+let impl_4 = impl_4'
+
 /// Request from the journalist to the SecureDrop server for ephemeral key replenishment.
 /// Step 3.2 in the spec.
 type t_JournalistEphemeralKeyRequest = {
@@ -69,10 +82,10 @@ type t_JournalistEphemeralKeyRequest = {
 
 [@@ FStar.Tactics.Typeclasses.tcinstance]
 assume
-val impl_4': Core_models.Fmt.t_Debug t_JournalistEphemeralKeyRequest
+val impl_5': Core_models.Fmt.t_Debug t_JournalistEphemeralKeyRequest
 
 unfold
-let impl_4 = impl_4'
+let impl_5 = impl_5'
 
 /// Response from the SecureDrop server to the journalist for ephemeral key replenishment.
 /// Step 3.2 in the spec.
@@ -80,7 +93,7 @@ type t_JournalistEphemeralKeyResponse = { f_stored:usize }
 
 [@@ FStar.Tactics.Typeclasses.tcinstance]
 assume
-val impl_5': Core_models.Fmt.t_Debug t_JournalistEphemeralKeyResponse
+val impl_6': Core_models.Fmt.t_Debug t_JournalistEphemeralKeyResponse
 
 unfold
-let impl_5 = impl_5'
+let impl_6 = impl_6'

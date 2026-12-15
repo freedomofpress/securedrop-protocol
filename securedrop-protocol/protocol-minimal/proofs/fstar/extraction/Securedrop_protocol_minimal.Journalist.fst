@@ -15,7 +15,7 @@ let _ =
 
 /// Journalists: ingredients.
 /// Journalists have a signing/verifying key, a reply key,
-/// a fetch key, and a collection of one-time key bundles
+/// a fetch key, and a collection of one-time key bundles.
 type t_Journalist = {
   f_signing_key:Securedrop_protocol_minimal.Schemes.Sign.t_SigningKey;
   f_fetch_key:Securedrop_protocol_minimal.Keys.t_KeyPair
@@ -23,8 +23,7 @@ type t_Journalist = {
     Securedrop_protocol_minimal.Primitives.Ristretto255.t_DHPublicKey;
   f_message_keys:Alloc.Vec.t_Vec Securedrop_protocol_minimal.Keys.Bundle.t_MessageKeyBundle
     Alloc.Alloc.t_Global;
-  f_reply_apke:Securedrop_protocol_minimal.Schemes.Message.t_MessageKeyPair;
-  f_session_storage:Securedrop_protocol_minimal.Keys.t_SessionStorage
+  f_reply_apke:Securedrop_protocol_minimal.Schemes.Message.t_MessageKeyPair
 }
 
 type t_JournalistPublicView = {
@@ -161,62 +160,9 @@ let impl_2: Securedrop_protocol_minimal.Traits.t_JournalistPublic t_JournalistPu
     f_ephemeral_signature = fun (self: t_JournalistPublicView) -> self.f_kb._2
   }
 
-[@@ FStar.Tactics.Typeclasses.tcinstance]
-let impl_3: Securedrop_protocol_minimal.Api.t_Client t_Journalist =
-  {
-    f_newsroom_verifying_key_pre = (fun (self: t_Journalist) -> true);
-    f_newsroom_verifying_key_post
-    =
-    (fun
-        (self: t_Journalist)
-        (out: Core_models.Option.t_Option Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey)
-        ->
-        true);
-    f_newsroom_verifying_key
-    =
-    (fun (self: t_Journalist) ->
-        Core_models.Option.impl__as_ref #Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey
-          self.f_session_storage.Securedrop_protocol_minimal.Keys.f_nr_key);
-    f_set_newsroom_verifying_key_pre
-    =
-    (fun (self: t_Journalist) (key: Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey) -> true
-    );
-    f_set_newsroom_verifying_key_post
-    =
-    (fun
-        (self: t_Journalist)
-        (key: Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey)
-        (out: t_Journalist)
-        ->
-        true);
-    f_set_newsroom_verifying_key
-    =
-    fun (self: t_Journalist) (key: Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey) ->
-      let self:t_Journalist =
-        {
-          self with
-          f_session_storage
-          =
-          {
-            self.f_session_storage with
-            Securedrop_protocol_minimal.Keys.f_nr_key
-            =
-            Core_models.Option.Option_Some key
-            <:
-            Core_models.Option.t_Option Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey
-          }
-          <:
-          Securedrop_protocol_minimal.Keys.t_SessionStorage
-        }
-        <:
-        t_Journalist
-      in
-      self
-  }
-
 /// Private, common to all users, implemented for Journalists
 [@@ FStar.Tactics.Typeclasses.tcinstance]
-let impl_4: Securedrop_protocol_minimal.Traits.t_UserSecret t_Journalist =
+let impl_3: Securedrop_protocol_minimal.Traits.t_UserSecret t_Journalist =
   {
     f_num_bundles_pre = (fun (self: t_Journalist) -> true);
     f_num_bundles_post = (fun (self: t_Journalist) (out: usize) -> true);
@@ -499,14 +445,14 @@ let impl_Journalist__signed_longterm_key_bundle (self: t_Journalist)
     self_signature
 
 [@@ FStar.Tactics.Typeclasses.tcinstance]
-let impl_5: Securedrop_protocol_minimal.Traits.t_Enrollable t_Journalist =
+let impl_4: Securedrop_protocol_minimal.Traits.t_Enrollable t_Journalist =
   {
-    f_enroll_pre = (fun (self: t_Journalist) -> true);
-    f_enroll_post
+    f_make_enrollment_bundle_pre = (fun (self: t_Journalist) -> true);
+    f_make_enrollment_bundle_post
     =
     (fun (self: t_Journalist) (out: Securedrop_protocol_minimal.Wire.Enrollment.t_Enrollment) ->
         true);
-    f_enroll
+    f_make_enrollment_bundle
     =
     (fun (self: t_Journalist) ->
         {
