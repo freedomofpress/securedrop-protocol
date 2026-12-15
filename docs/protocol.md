@@ -747,7 +747,7 @@ ciphertexts and hint under a randomly generated message ID.
 
 The server MUST reject a `SendMessage` submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
 
-The final message payload to the server includes: each ciphertext; the [DH-AKEM encapsulated key] $c_1$ and [ML-KEM ciphertext] $c_2$ required to decrypt the message ciphertext; the [X-Wing ciphertext] $c$ required to decrypt the metadata ciphertext; and the two components of the message delivery hint.
+The final message payload to the server includes: the message ciphertext, made up of the [DH-AKEM encapsulated key] $c_1$, its [AEAD ciphertext] $c'$, and the [ML-KEM ciphertext] $c_2$; the metadata ciphertext, made up of the [X-Wing ciphertext] $c$ and its [AEAD ciphertext] $c'$; and the two components of the message delivery hint.
 
 |                                                        | All senders         | Reply case     |
 | ------------------------------------------------------ | ------------------- | -------------- |
@@ -992,17 +992,17 @@ Len: 32 + 1184 = 1216 bytes
 
 #### Ciphertext
 
-Encrypting the SD-APKE (message) plaintext yields the [ML-KEM ciphertext] `c2`, the [DH-AKEM encapsulated key] `c1`, and a ciphertext:
+Encrypting the SD-APKE (message) plaintext yields the [ML-KEM ciphertext] `c2`, the [DH-AKEM encapsulated key] `c1`, and the [AEAD ciphertext] `cp`:
 
-`CT_APKE` = `c2 || c1 || CT_SD_APKE`
+`CT_APKE` = `c2 || c1 || cp`
 
 Len: 1088 + 32 + ((SD-APKE_PT_LEN) + AEAD_TAG_LEN) = 1120 + (SD-APKE_PT_LEN + 16)
 
 = SD-APKE_PT_LEN + 1136
 
-Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` and a ciphertext:
+Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` and the [AEAD ciphertext] `cp`:
 
-`CT_PKE` = `c || CT_SD_PKE`
+`CT_PKE` = `c || cp`
 
 Len: XWING_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 32 + 1184 + 16
 
@@ -1094,6 +1094,10 @@ The source's passphrase-derived master key $mk$ is a 128-bit symmetric secret an
 is not threatened by quantum attack ([step 4]).
 
 ## Glossary
+
+### AEAD ciphertext
+
+$c'$ (`cp` in pseudocode): the output of HPKE's AEAD encryption of a plaintext, including the authentication tag. [SD-APKE] `AuthEnc` and [SD-PKE] `Enc` each produce one, so $c'$ refers to the AEAD ciphertext of whichever scheme is being described. It is sent as part of the SD-APKE or SD-PKE ciphertext.
 
 ### DH-AKEM encapsulated key
 
@@ -1287,6 +1291,7 @@ insertion order.
 
 <!-- Internal links -->
 
+[aead ciphertext]: #aead-ciphertext
 [AKEM]: #akem-authenticated-kem
 [api]: #api
 [appendix]: #appendix
