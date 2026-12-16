@@ -49,7 +49,7 @@ pub trait JournalistPublic: UserPublic {
 pub trait Enrollable: sealed::Sealed {
     // sealed traits don't play nice with hax right now, so this is a workaround
     fn signing_key(&self) -> &VerifyingKey;
-    fn enroll(&self) -> Enrollment;
+    fn make_enrollment_bundle(&self) -> Enrollment;
     /// Each item is a [`SignedKeyBundlePublic`]: the public keys together with the
     /// journalist's self-signature over them.
     fn signed_keybundles(&self) -> Vec<SignedKeyBundlePublic>;
@@ -58,7 +58,7 @@ pub trait Enrollable: sealed::Sealed {
 #[cfg(hax)]
 pub trait Enrollable {
     fn signing_key(&self) -> &VerifyingKey;
-    fn enroll(&self) -> Enrollment;
+    fn make_enrollment_bundle(&self) -> Enrollment;
     /// Each item is a [`SignedKeyBundlePublic`]: the public keys together with the
     /// journalist's self-signature over them.
     fn signed_keybundles(&self) -> Vec<SignedKeyBundlePublic>;

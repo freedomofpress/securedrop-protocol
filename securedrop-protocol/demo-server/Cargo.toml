@@ -25,11 +25,15 @@ rand.workspace = true
 serde = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal"] }
 uuid = { workspace = true, default-features = true }
-
-[dev-dependencies]
-getrandom.workspace = true
 rand_chacha.workspace = true
 rand_core.workspace = true
 
+[dev-dependencies]
+getrandom.workspace = true
+
 [lints]
 workspace = true
+
+# test-only features, such as offline signing simulation
+[features]
+testing = ["securedrop-protocol-minimal/testing"]

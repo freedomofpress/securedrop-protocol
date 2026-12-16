@@ -67,3 +67,7 @@ hax-lib.workspace = true
 
 [lints]
 workspace = true
+
+# test only codepaths, eg for offline signing simulation
+[features]
+testing = []

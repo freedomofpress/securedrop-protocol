@@ -4,4 +4,5 @@
 //! the server implementation (see the `demo-server` crate).
 
 pub mod challenge;
-pub mod setup;
+
+pub mod offline_sign;

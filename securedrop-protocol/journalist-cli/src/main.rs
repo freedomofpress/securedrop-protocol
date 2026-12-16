@@ -1,5 +1,6 @@
 //! Demo SecureDrop journalist client.
 
+mod application;
 mod fetch;
 mod reply;
 mod setup;
