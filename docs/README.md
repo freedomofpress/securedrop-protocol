@@ -143,6 +143,34 @@ For long-term keys, it will be necessary to implement the infrastructure to supp
 
 A good existing protocol for serving the revocation would be OCSP stapling served back directly by the SecureDrop server, so that clients (both sources and journalists) do not have to perform external requests. Otherwise we could find a way to (ab)use the current internet revocation infrastructure and build on top of that.
 
+### Protocol versioning
+
+The protocol [version](./protocol.md#version) is never transmitted in cleartext. Senders always encrypt with the latest version pinned in the client software, and receivers accept messages with versions in `SUPPORTED_VERSIONS`. Clients are kept up to date through regular updates.
+
+#### Downgrade prevention
+
+A downgrade attack causes a sender to encrypt or a receiver to accept a message under an older version. The protocol prevents this by:
+
+- Version pinning and ciphertext binding: A sender always encrypts with the latest pinned `VERSION` in their software and commits to it within the `info` parameter of both the SD-PKE metadata ciphertext and the SD-APKE ciphertext. The SD-PKE metadata ciphertext is unauthenticated, meaning anyone can create a metadata ciphertext that decrypts under a downgraded version. If this happens, an honest SD-APKE ciphertext will fail decryption because the receiver will construct a mismatching `info`, and the receiver does not retry with another version.
+- Version bound keys: A server cannot downgrade an updated sender by serving keys from stale versions in the roster entries or key bundles. The long-term keys and bundles are signed over the version and senders verify signatures and ensure that they match the pinned `VERSION`. This guarantees freshness of the journalist keys; keys signed under an older version fail verification.
+- Recipient version checks: Receivers only attempt decryption with versions in the pinned `SUPPORTED_VERSIONS`, so a message at any other version fails to decrypt and is discarded. A journalist decrypts each message using the version of the bundle it was encrypted to, so a malicious sender cannot choose a version that differs from the uploaded bundle. Sources try each version in `SUPPORTED_VERSIONS`, newest first, and accept replies at the first version that decrypts.
+
+However, downgrade prevention is limited by:
+
+- Outdated software: An out of date client software will have a stale version, so a malicious server may still serve old versions. This is only possible for up to `REPLENISHMENT` epochs, assuming that journalists have up-to-date software and upload bundles with the latest version.
+- Revoked versions: A version revoked due to cryptographic weakness may affect confidentiality of messages already sent and stored on the server. Journalist and source keys must be rotated, and sources may not be linkable after the rotation.
+- If a message reply is on the server with an old version, it is impossible to distinguish whether it happened before or after a version bump that happens within the message expiry. Receivers accept replies at any version in `SUPPORTED_VERSIONS`.
+
+#### Version rollouts
+
+The [protocol](./protocol.md) describes the client and server behavior in terms of the pinned `VERSION` and `SUPPORTED_VERSIONS` configuration. During a version bump:
+
+1. FPF builds new client and server software with the new version to `SUPPORTED_VERSIONS`. Journalists sign their long-term keys and sign new key bundles with all versions in `SUPPORTED_VERSIONS`, allowing the server to store the new versions' keys. Routine version updates do not require manual verification. Revoked versions require new long-term keys and re-enrollment. Clients will still encrypt with the current `VERSION`.
+2. Set `VERSION` to the new version, and distribute new client and server code. Updated senders encrypt at the new version, and clients that have not yet received updates encrypt to the previous version, in `SUPPORTED_VERSIONS`.
+3. Once messages at the previous version are no longer stored on the server, remove it from `SUPPORTED_VERSIONS`. The server MUST delete roster entries and bundles with the previous version, and receivers will discard messages at that version.
+
+If a version is revoked due to cryptographic weakness, perform all three steps at the same time. This results in clients failing to send until journalists have generated and updated new keys, and sources may not be linkable because their source keys will also change.
+
 ### More hardening
 
 This protocol can be hardened further in specific parts, such as:
