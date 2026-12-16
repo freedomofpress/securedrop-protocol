@@ -158,6 +158,26 @@ deactivate Journalist
 deactivate Server
 ```
 
+## Version
+
+The protocol is defined with a single integer version that identifies the cryptographic suite and wire and encoding formats. This includes
+
+- Breaking changes in the wire and encoding formats of any message
+- The cryptographic suite used for challenge hints, SD-PKE, and SD-APKE ciphertexts.
+
+This is never transmitted in cleartext. We assume that client software is synchronized through regular updates and the latest version is pinned in server and client software. Senders MUST encrypt with the pinned `VERSION`. Source MUST only encrypt to journalist keys signed under that version. Receivers MUST reject messages with versions that are not in `SUPPORTED_VERSIONS` (see [config]).
+
+A version can either be updated to a newer version, or revoked. Revoking a version requires discarding messages and can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. In the latter case, all keys require rotation, so source KDF tags MUST be updated and continuinity is not guaranteed, and journalists MUST be re-enrolled. The version will be removed from the pinned `SUPPORTED_VERSIONS`. Routine version updates MUST be distributed with enough notice to allow journalists to sign their long-term keys and bundles to the newest version. Receivers MUST discard messages at a revoked version. Software releases pin the latest and all supported versions.
+
+When a version is bumped:
+
+- A journalist MUST re-sign their long-term keys (including their fetch key) with the new version and upload to the server.
+- A journalist MUST re-generate and re-upload their short-lived keys with the new version.
+- Journalists MUST NOT sign bundles under previous versions.
+- Journalists MUST retain old keys that are still supported for the message expiration bound.
+- The server MUST delete all short-lived key bundles signed with the previous versions.
+- The server MUST remove all long-term keys from the roster with a revoked version.
+
 ## Keys
 
 Protocol participants (sources, journalists) have separate keys for message encryption, metadata encryption and message fetching.
@@ -327,17 +347,17 @@ Given:
 
 Then:
 
-| Journalist                                                                                                |                                                                       | Newsroom                                                                                                              |
-| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| $`(sk_J^{sig}, vk_J^{sig}) \gets^{\$} \text{SIG.KGen}()`$                                                 |                                                                       |                                                                                                                       |
-| $`(sk_J^{APKE}, pk_J^{APKE}) \gets^{\$} \text{SD-APKE.KGen}()`$                                           |                                                                       |                                                                                                                       |
-| $`(sk_J^{fetch}, pk_J^{fetch}) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]                                |                                                                       |                                                                                                                       |
-| $`\sigma_J \gets^{\$} \text{SIG.Sign}(sk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}))`$ |                                                                       |                                                                                                                       |
-|                                                                                                           | $`\longrightarrow (vk_J^{sig}, \sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ |                                                                                                                       |
-|                                                                                                           |                                                                       | Verify $vk_J^{sig}$ manually, then store $`(vk_J^{sig}, \texttt{active})`$ for $J$                                    |
-|                                                                                                           |                                                                       | $`\sigma_{NR}^{J} \gets^{\$} \text{SIG.Sign}(sk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert \texttt{active})`$ |
-|                                                                                                           |                                                                       | $`b \gets \text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J)`$                |
-|                                                                                                           |                                                                       | If $b = 1$: Store $`(\sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ and $\sigma_{NR}^{J}$ for $J$                             |
+| Journalist                                                                                                                     |                                                                       | Newsroom                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| $`(sk_J^{sig}, vk_J^{sig}) \gets^{\$} \text{SIG.KGen}()`$                                                                      |                                                                       |                                                                                                                             |
+| $`(sk_J^{APKE}, pk_J^{APKE}) \gets^{\$} \text{SD-APKE.KGen}()`$                                                                |                                                                       |                                                                                                                             |
+| $`(sk_J^{fetch}, pk_J^{fetch}) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]                                                     |                                                                       |                                                                                                                             |
+| $`\sigma_J \gets^{\$} \text{SIG.Sign}(sk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}))`$ |                                                                       |                                                                                                                             |
+|                                                                                                                                | $`\longrightarrow (vk_J^{sig}, \sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ |                                                                                                                             |
+|                                                                                                                                |                                                                       | Verify $vk_J^{sig}$ manually, then store $`(vk_J^{sig}, \texttt{active})`$ for $J$                                          |
+|                                                                                                                                |                                                                       | $`\sigma_{NR}^{J} \gets^{\$} \text{SIG.Sign}(sk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert \texttt{active})`$       |
+|                                                                                                                                |                                                                       | $`b \gets \text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J)`$ |
+|                                                                                                                                |                                                                       | If $b = 1$: Store $`(\sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ and $\sigma_{NR}^{J}$ for $J$                                   |
 
 ##### 3.2. Setup and periodic replenishment of $n$ signed key bundles
 
@@ -371,14 +391,14 @@ These keys are used by other participants to address messages to the journalist.
 
 For each key bundle $i$:[^11]
 
-| Journalist                                                                                                                            |                                                                                  | Server                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| $`(sk_{J,i}^{APKE_E}, pk_{J,i}^{APKE_E}) \gets^{\$} \text{SD-APKE.KGen}()`$                                                           |                                                                                  |                                                                                                                                      |
-| $`(sk_{J,i}^{PKE_E}, pk_{J,i}^{PKE_E}) \gets^{\$} \text{SD-PKE.KGen}()`$                                                              |                                                                                  |                                                                                                                                      |
-| $`\sigma_{J,i} \gets^{\$} \text{SIG.Sign}(sk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J,i})`$ |                                                                                  |                                                                                                                                      |
-|                                                                                                                                       | $`\longrightarrow (\sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i})`$ |                                                                                                                                      |
-|                                                                                                                                       |                                                                                  | $`b \gets \text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J,i}, \sigma_{J,i})`$   |
-|                                                                                                                                       |                                                                                  | If $b = 1 \land e_{current} \le e_{J,i} \le e_{max}$: Store $`(\sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i})`$ for $J$ |
+| Journalist                                                                                                                                                 |                                                                                  | Server                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| $`(sk_{J,i}^{APKE_E}, pk_{J,i}^{APKE_E}) \gets^{\$} \text{SD-APKE.KGen}()`$                                                                                |                                                                                  |                                                                                                                                                         |
+| $`(sk_{J,i}^{PKE_E}, pk_{J,i}^{PKE_E}) \gets^{\$} \text{SD-PKE.KGen}()`$                                                                                   |                                                                                  |                                                                                                                                                         |
+| $`\sigma_{J,i} \gets^{\$} \text{SIG.Sign}(sk_J^{sig}, \texttt{j-sig-stk} \Vert \text{version} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J,i})`$ |                                                                                  |                                                                                                                                                         |
+|                                                                                                                                                            | $`\longrightarrow (\sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i})`$ |                                                                                                                                                         |
+|                                                                                                                                                            |                                                                                  | $`b \gets \text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert \text{version} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J,i}, \sigma_{J,i})`$ |
+|                                                                                                                                                            |                                                                                  | If $b = 1 \land e_{current} \le e_{J,i} \le e_{max}$: Store $`(\sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i})`$ for $J$                    |
 
 ##### 3.3. Journalist long-term key rotation and unenrollment
 
@@ -483,8 +503,8 @@ To check for messages, a recipient runs a challenge-based fetching protocol.
 |                      | $`m \gets \text{Dec}(sk, c, ad, info)`$                                            | Decrypt a ciphertext $c$ using a recipient's private key $sk$; rest as above                                                                                                                                              |
 | [`SD-APKE`][SD-APKE] | [Authenticated public-key encryption][SD-APKE]                                     |                                                                                                                                                                                                                           |
 |                      | $`(sk, pk) \gets^{\$} \text{KGen}()`$                                              | Generate keys                                                                                                                                                                                                             |
-|                      | $`c \gets^{\$} \text{AuthEnc}(sk, pk, m, ad, info\_incl)`$                         | Encrypt a message $m$ to a recipient's public key $pk$ using private key $sk$, associated data $ad$, and $`info\_incl`$                                                                                                   |
-|                      | $`m \gets \text{AuthDec}(sk, pk, c, ad, info\_incl)`$                              | Decrypt a ciphertext $c$ using a recipient's private key $sk$ and a sender's public key $pk$; rest as above                                                                                                               |
+|                      | $`c \gets^{\$} \text{AuthEnc}(sk, pk, m, ad, version, info\_incl)`$                | Encrypt a message $m$ to a recipient's public key $pk$ using private key $sk$, associated data $ad$, $version$, and $`info\_incl`$                                                                                        |
+|                      | $`m \gets \text{AuthDec}(sk, pk, c, ad, version, info\_incl)`$                     | Decrypt a ciphertext $c$ using a recipient's private key $sk$ and a sender's public key $pk$; rest as above                                                                                                               |
 | `Ristretto255`       | $`(sk, pk) \gets^{\$} \text{KGen}()`$                                              | Generate a ristretto255 Diffie–Hellman keypair by sampling $`x \gets^{\$} \mathbb{F}_\ell`$, the ristretto255 scalar field, and computing $`pk = x \cdot B`$, where $`B \in \mathbb{G}_{\mathrm{R255}}`$ is the basepoint |
 |                      | $`K \gets \text{DH}(sk, pk')`$                                                     | Perform a Diffie–Hellman agreement between two ristretto255 keys, where $`K = sk \cdot pk' = sk' \cdot pk \in \mathbb{G}_{\mathrm{R255}}`$                                                                                |
 
@@ -513,16 +533,17 @@ HPKE's `SealAuthPSK()`/`OpenAuthPSK()` use:
 
 Senders and receivers MUST also possess a ristretto255 fetching keypair $(sk^{fetch}, pk^{fetch})$, and have access to the other party's public fetching key, $pk^{fetch}$, as they do with message keys.
 
-| Syntax                                                                                                                                                         | Description                                                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| $`(sk_S^{APKE}, pk_S^{APKE}) \gets^{\$} \text{KGen}()`$                                                                                                        | Generate keys                                                                                                                 |
-| $`((c_1, c'), c_2) \gets^{\$} \text{AuthEnc}(sk_S^{APKE} = (sk_S^{AKEM}, sk_S^{PQ}), pk_R^{APKE} = (pk_R^{AKEM}, pk_R^{PQ}), m, ad, info\_incl=pk_R^{fetch})`$ | Encrypt a message $m$ with associated data $ad$, including $pk_R^{fetch}$ as part of the additional authenticated information |
-| $`m \gets \text{AuthDec}(sk_R^{APKE} = (sk_R^{AKEM}, sk_R^{PQ}), pk_S^{APKE} = (pk_S^{AKEM}, pk_S^{PQ}), ((c_1, c'), c_2), ad, info\_incl=pk_R^{fetch})`$      | Decrypt a message $m$ with associated data $ad$, including $pk_R^{fetch}$ as part of the additional authenticated information |
+| Syntax                                                                                                                                                                  | Description                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| $`(sk_S^{APKE}, pk_S^{APKE}) \gets^{\$} \text{KGen}()`$                                                                                                                 | Generate keys                                                                                                                               |
+| $`((c_1, c'), c_2) \gets^{\$} \text{AuthEnc}(sk_S^{APKE} = (sk_S^{AKEM}, sk_S^{PQ}), pk_R^{APKE} = (pk_R^{AKEM}, pk_R^{PQ}), m, ad, version, info\_incl=pk_R^{fetch})`$ | Encrypt a message $m$ with associated data $ad$, including $version$ and $pk_R^{fetch}$ as part of the additional authenticated information |
+| $`m \gets \text{AuthDec}(sk_R^{APKE} = (sk_R^{AKEM}, sk_R^{PQ}), pk_S^{APKE} = (pk_S^{AKEM}, pk_S^{PQ}), ((c_1, c'), c_2), ad, version, info\_incl=pk_R^{fetch})`$      | Decrypt a message $m$ with associated data $ad$, including $version$ and $pk_R^{fetch}$ as part of the additional authenticated information |
 
 Concretely:
 
 ```python
 PSK_ID = "SD-pskAPKE"
+VERSION = 1 # senders always encrypt with pinned version
 
 def KGen():
     (sk1, pk1) = AKEM.KGen()
@@ -534,11 +555,11 @@ def KGen():
 def AuthEnc(
         sk=(skS1, skS2),  # NB. invalid Python syntax for parity with the mathematical signature
         pk=(pkR1, pkR2),
-        m, ad, info_incl=pkR_fetch): # Sender commits to recipient fetch pubkey here
+        m, version=VERSION, ad, info_incl=pkR_fetch): # Sender commits to recipient fetch pubkey here
     pkS = (skS1.public(), skS2.public())
     (c2, K2) = KEM_PQ.Encap(pkR=pkR2)
-    # `info` parameter binds all of: c2, 'info_incl' (pkR_fetch), and pkS to encryption context
-    info_param = c2 + info_incl + pkS
+    # `info` parameter binds all of: version, c2, 'info_incl' (pkR_fetch), and pkS to encryption context
+    info_param = u16_be(version) + c2 + info_incl + pkS
     (c1, cp) = HPKE.SealAuthPSK(skS=skS1, pkR=pkR1, psk=K2, psk_id=PSK_ID, m=m, ad=ad, info=info_param)  # where cp = c'
     return ((c1, cp), c2)
 
@@ -546,23 +567,23 @@ def AuthDec(
         sk=(skR1, skR2),  # NB. invalid Python syntax for parity with the mathematical signature
         pk=(pkS1, pkS2),
         c1, cp, c2,  # where cp = c' in ((c1, cp), c2)
-        ad, info_incl=pkR_fetch):
+        ad, version, info_incl=pkR_fetch):
     K2 = KEM_PQ.Decap(skR=skR2, enc=c2)
 
     # Reconstruct info parameter
-    info_reconstructed = c2 + info_incl + pk  # c2 + pkR_fetch + pkS
+    info_reconstructed = u16_be(version) + c2 + info_incl + pk  # version + c2 + pkR_fetch + pkS
     m = HPKE.OpenAuthPSK(pkS=pkS1, skR=skR1, psk=K2, psk_id=PSK_ID, c1=c1, cp=cp, ad=ad, info=info_reconstructed)
     return m
 ```
 
 ##### HPKE `info` parameter
 
-The `info` parameter commits to information not otherwise bound to the [authenticated encrypted ciphertext][RFC 9180 §8.1.2]. The sender supplies `pkR_fetch` (recipient's fetch public key) to the `AuthEnc` wrapper function, but the final `info` parameter passed to `HPKE.SealAuthPSK` includes: `c2` (the [ML-KEM ciphertext]); `pkS` (sender's SD-APKE public key); and `pkR_fetch`.
+The `info` parameter commits to information not otherwise bound to the [authenticated encrypted ciphertext][RFC 9180 §8.1.2]. The sender supplies `pkR_fetch` (recipient's fetch public key) to the `AuthEnc` wrapper function, but the final `info` parameter passed to `HPKE.SealAuthPSK` includes: `version` ([version]), `c2` (the [ML-KEM ciphertext]); `pkS` (sender's SD-APKE public key); and `pkR_fetch`.
 
 This `info` parameter MUST NOT be transmitted with the ciphertext by the underlying AEAD, since it includes cleartext public keys, which are identifying.
 Conformant implementations of HPKE pass the `info` parameter to [`KeySchedule()`][RFC 9180 §5.1] but do not transmit it with the ciphertext.
 
-The receiver reconstructs the `info` parameter using: `c2` (transmitted in encrypted message payload); `pkS` (by decrypting the [SD-PKE ciphertext][metadata ciphertext]), and `pkR_fetch` (not transmitted, receiver knows their own key).
+The receiver reconstructs the `info` parameter using: `version` (by decrypting the [SD-PKE ciphertext][metadata ciphertext]), `c2` (transmitted in encrypted message payload); `pkS` (by decrypting the [SD-PKE ciphertext][metadata ciphertext]), and `pkR_fetch` (not transmitted, receiver knows their own key).
 
 HPKE decryption will fail unless sender and receiver use the same values for all these components.
 
@@ -572,6 +593,7 @@ This `info` parameter is greater than 64 bytes. Implementors MUST ensure that th
 
 | Component                                  | Purpose                              | How transmitted                                                                            | Where authenticated                              | Authentication prevents?                   |
 | ------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------ |
+| Version                                    | Select key schedule                  | Inside SD-PKE ct (**unauthenticated**)                                                     | **Commit to in `info`**                          | Version confusion and downgrade            |
 | Sender $pk_S^{PKE}$, sender $pk_S^{fetch}$ | Attach to receive replies            | Inside SD-APKE (authenticated)                                                             | Transmitted inside PQ/T authenticated ciphertext | Key-swapping                               |
 | Sender $pk_S^{APKE}$                       | Sender authentication                | Inside SD-PKE ct (SD-APKE.DH-AKEM via underlying AEAD, SD-APKE.MLKEM **unauthenticated.**) | **Commit to in `info`**                          | Forged sender                              |
 | Receiver fetch pubkey                      | Send to intended recipient           | Not transmitted, but DH share used in message hint                                         | **Commit to in `info`**                          | Ciphertext relay/hint swap by impersonator |
@@ -649,6 +671,7 @@ Given:
 |                                | Anyone                                                |
 | ------------------------------ | ----------------------------------------------------- |
 | Pinned in client               | $vk_{FPF}^{sig}$                                      |
+| Pinned in client               | $\text{version}$                                      |
 | Published by server            | $vk_{NR}^{sig}$, \sigma_{FPF}^{NR}$                   |
 | Published by server (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
 | Computed by client             | \text{server\_id}                                     |
@@ -694,13 +717,13 @@ On receiving $`roster, pks`$, the sender:
 4. $`seen_{roster}, seen_{pks} \gets \emptyset`$
 5. $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:
    1. If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort
-   2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
+   2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
    3. If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$
 6. If $`pks = \texttt{UNAVAILABLE}`$: return
 7. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
    1. If $`vk_J^{sig} \notin roster_{active}`$: abort
    2. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
-   3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
+   3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert \text{version} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
    4. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J, i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
 
 #### Protocol Step 6: Sender submits a message
@@ -789,15 +812,15 @@ For message $m$, the sender:
    2. $`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$
 3. $`\forall (pk_{R,i}^{APKE}, pk_{R,i}^{PKE}, pk_{R,i}^{fetch}) \in rcpts`$:
    1. $`pt \gets \text{Pad}(pk_S^{fetch} \Vert pk_S^{PKE} \Vert m)`$
-   2. $`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, pk_{R,i}^{fetch})`$ (see note)
-   3. $`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, pk_S^{APKE}, -, -)`$
+   2. $`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, version, pk_{R,i}^{fetch})`$ (see note)
+   3. $`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, version \Vert pk_S^{APKE}, -, -)`$
    4. $`C_S \gets (ct^{APKE}, ct^{PKE})`$
    5. $`(x, X) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]
    6. $`Z \gets \text{Ristretto255.DH}(x, pk_{R,i}^{fetch})`$
    7. Sends $`\texttt{SendMessage}(C_S, X, Z)`$ to the server
 
 > [!NOTE]
-> $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of the [ML-KEM ciphertext] $c_2$, $`pk_{R,i}^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
+> $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of the $version$, [ML-KEM ciphertext] $c_2$, $`pk_{R,i}^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
 
 #### Server receipt
 
@@ -916,25 +939,27 @@ On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
 1. $`(ct^{APKE}, ct^{PKE}) \gets C_{S_k}`$
    - If source: select the key set $`(sk_R^{PKE}, sk_R^{APKE}, pk_R^{fetch})`$ derived with the same $NR$ as $`sk_{cid}`$.
 2. Recovers the sender's SD-APKE public key from the metadata ciphertext:
-   - If source: $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
+   - If source: $`version \Vert pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
    - If journalist, then $\forall i$ key bundles:
      1. $`sk_R^{PKE} \gets sk_{R,i}^{PKE}`$
      2. $`sk_R^{APKE} \gets sk_{R,i}^{APKE}`$
-     3. $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
+     3. $`\text{version} \Vert pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
      4. If $pk_S^{APKE} \neq \bot$: break
 3. If $pk_S^{APKE} = \bot$, jump to step 9
-4. Set $pt \gets \bot$, and $`\forall n \in N`$:
-   1. $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, n, pk_R^{fetch})`$ (see note)
+4. If $version$ is not in `SUPPORTED_VERSIONS`, jump to step 9
+5. If journalist: if $version$ does not match the version in bundle $i$, jump to step 11.
+6. Set $pt \gets \bot$, and $`\forall n \in N`$:
+   1. $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, n, version, pk_R^{fetch})`$ (see note)
    2. If $pt \neq \bot$: break
-5. If $pt = \bot$, jump to step 9.
-6. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
-7. If $`\exists (\_, \_, pk_S^{APKE}, \texttt{revoked}, \_, \_) \in roster`$: discard message, jump to step 9
-8. If source: if $`(\_, \_, pk_S^{APKE}, \_, \_, \_) \notin roster`$, discard message, jump to step 9
-9. $`fetched \gets fetched \cup \{cid\}`$
-10. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
+7. If $pt = \bot$, jump to step 11.
+8. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
+9. If $`\exists (\_, \_, pk_S^{APKE}, \texttt{revoked}, \_, \_) \in roster`$: discard message, jump to step 11
+10. If source: if $`(\_, \_, pk_S^{APKE}, \_, \_, \_) \notin roster`$, discard message, jump to step 11
+11. $`fetched \gets fetched \cup \{cid\}`$
+12. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
 
 > [!NOTE]
-> $\text{SD-APKE.AuthDec}()$ reconstructs the `info` parameter used by the sender by concatenating the [ML-KEM ciphertext] $c_2$, decrypted $`pk_S^{APKE}`$, and the receiver's own $`pk_R^{fetch}`$. See [info parameter][hpke info parameter].
+> $\text{SD-APKE.AuthDec}()$ reconstructs the `info` parameter used by the sender by concatenating the decrypted $version$, [ML-KEM ciphertext] $c_2$, decrypted $`pk_S^{APKE}`$, and the receiver's own $`pk_R^{fetch}`$. See [info parameter][hpke info parameter].
 
 [^14]: A zero-filled nonce does not affect the security of the AEAD encryption because the shared key is ephemeral.
 
@@ -946,9 +971,15 @@ Implementors MUST mitigate timing attacks via the API that could leak the number
 
 Implementors MUST implement robust message-parsing and are expected to gracefully handle malformed plaintext and ciphertext messages, both at the server and on the client.
 
+#### Version format
+
+The `version` is an always increasing integer and is encoded as a 16-bit unsigned big-endian integers `u16_be(version)`.
+
 #### Roster entry format
 
 `VK_BYTES || JOURNALIST_FETCH_PUBKEY_BYTES || JOURNALIST_APKE_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_MLKEM_PUBKEY_BYTES || status || NR_SIGNATURE_BYTES || J_SIGNATURE_BYTES`
+
+FIXME: add version
 
 where `status` is serialized as one byte: `0x01` active, `0x02` expired, `0x03` revoked. Other values MUST be rejected at parsing.
 
@@ -966,8 +997,6 @@ Len: 64 + 32 + 1184 + 1216 + 4 = 2500 bytes
 
 ##### SD-APKE (message) plaintext
 
-<!-- FIXME: protocol versioning?; https://github.com/freedomofpress/securedrop-protocol/issues/228 -->
-
 `u32_be(len(content)) || content || 0x00...`
 
 where `u32_be(len(content))` is the 4-byte unsigned big-endian length prefix. Allowable values range from 1248 to `PLAINTEXT_LEN - 4`, see below and [Encrypted envelope](#encrypted-envelope-message-payload).
@@ -980,9 +1009,9 @@ Content len: 32 bytes + 1216 bytes + len(structured_message)
 
 = structured message size + 1248.
 
-With the value of `ENVELOPE_LEN = 100,000  bytes` from [config](#config) and the equality `PLAINTEXT_LEN = ENVELOPE_LEN - 3552` from [Encrypted envelope](#encrypted-envelope-message-payload), the maximum length of the structured message is `(ENVELOPE_LEN - 3552) - 4 - 1248 = 95,196 bytes`.
+With the value of `ENVELOPE_LEN = 100,000  bytes` from [config](#config) and the equality `PLAINTEXT_LEN = ENVELOPE_LEN - 3552` from [Encrypted envelope](#encrypted-envelope-message-payload), the maximum length of the structured message is `(ENVELOPE_LEN - 3554) - 4 - 1248 = 95,194 bytes`.
 
-After successful parsing and decryption of the [SD-APKE ciphertext](#ciphertext), the receipient MUST check that the messages are properly length prefixed and zero-padded:
+After successful parsing and decryption of the [SD-APKE ciphertext](#ciphertext), the recipient MUST check that the messages are properly length prefixed and zero-padded:
 
 1. Check that the 4-byte length prefix is in the allowed range.
 2. Calculate the padding offset ($`4 + len(content)`$) and check that all subsequent values are zero.
@@ -991,11 +1020,11 @@ If either step fails, the recipient MUST discard the plaintext.
 
 ##### SD-PKE (metadata) plaintext
 
-<!-- FIXME: protocol versioning? -->
+`version || SENDER_LONG_TERM_SD_APKE_DHAKEM_PUBKEY_BYTES || SENDER_LONG_TERM_SD_APKE_MLKEM768_PUBKEY_BYTES`
 
-`SENDER_LONG_TERM_SD_APKE_DHAKEM_PUBKEY_BYTES || SENDER_LONG_TERM_SD_APKE_MLKEM768_PUBKEY_BYTES`
+Len: 2 + 32 + 1184 = 1218 bytes
 
-Len: 32 + 1184 = 1216 bytes
+Receivers MUST check that `version` is supported before parsing the remaining bytes.
 
 #### Ciphertext
 
@@ -1011,19 +1040,19 @@ Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` an
 
 `CT_PKE` = `c || CT_SD_PKE`
 
-Len: XWING_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 32 + 1184 + 16
+Len: XWING_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 2 + 32 + 1184 + 16
 
-= 2352
+= 2354
 
 #### Encrypted envelope (message payload)
 
 `encrypted_envelope` = `X || Z || CT_APKE || CT_PKE` = (ephemeral pk || dh(ephemeral pk, receiver fetch pk) || CT_APKE || CT_PKE)
 
-Len: 32 + 32 + (SD-APKE_PT_LEN + 1136) + 2352
+Len: 32 + 32 + (SD-APKE_PT_LEN + 1136) + 2354
 
-= SD-APKE_PT_LEN + 3552
+= SD-APKE_PT_LEN + 3554
 
-The length of the encrypted envelope is fixed to a size of `ENVELOPE_LEN` (see [config](#config)). With that value, `SD-APKE` plaintext size is `ENVELOPE_LEN - 3552`.
+The length of the encrypted envelope is fixed to a size of `ENVELOPE_LEN` (see [config](#config)). With that value, `SD-APKE` plaintext size is `ENVELOPE_LEN - 3554`.
 
 #### Message storage on server
 
@@ -1056,17 +1085,19 @@ The server ID is the ASCII encoding of the 62-character [v3 `onion_address`](htt
 
 The following values are part of the protocol configuration:
 
-| Variable                    | Value                 | Components                 | Description                                                                                                                                                                                                                                                                                                                                                                                 |
-| --------------------------- | --------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EPOCH`                     | `86400 sec` (1 day)   | server, source, journalist | The length, in seconds, of an epoch for which a bundle is valid.                                                                                                                                                                                                                                                                                                                            |
-| `REPLENISHMENT`             | `14 epochs` (2 weeks) | server, journalist         | The number of future epochs for which a journalist can upload a bundle.                                                                                                                                                                                                                                                                                                                     |
-| `SKEW_nr`                   | `300 sec` (5 minutes) | server                     | The length, in seconds, of allowable clock skew between server and journalist when accepting uploaded bundles.                                                                                                                                                                                                                                                                              |
-| `SKEW_c`                    | `3600 sec` (1 hour)   | source, journalist         | The length, in seconds, of allowable clock skew between a sender and server when checking bundle validity.                                                                                                                                                                                                                                                                                  |
-| `MAX_MESSAGES`              | `500`                 | server                     | The maximum number of messages the server can store, equal to the number of challenges the server sends to each party when they try to fetch messages.                                                                                                                                                                                                                                      |
-| `MESSAGE_EXPIRY_MEAN`       | `37 epochs`           | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
-| `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`          | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
-| `ENVELOPE_LEN`              | `100,000 bytes`       | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
-| `ROTATION_DEPLOY_BUFFER`    | `7 epochs`            | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
+| Variable                    | Value                       | Components                 | Description                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------- | --------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VERSION`                   | integer, e.g. `1`           | server, source, journalist | The current version of the protocol. See [version].                                                                                                                                                                                                                                                                                                                                         |
+| `SUPPORTED_VERSIONS`        | integer list, e.g. `[1, 2]` | server, source, journalist | A list of supported integer versions that a receiver should accept messages from.                                                                                                                                                                                                                                                                                                           |
+| `EPOCH`                     | `86400 sec` (1 day)         | server, source, journalist | The length, in seconds, of an epoch for which a bundle is valid.                                                                                                                                                                                                                                                                                                                            |
+| `REPLENISHMENT`             | `14 epochs` (2 weeks)       | server, journalist         | The number of future epochs for which a journalist can upload a bundle.                                                                                                                                                                                                                                                                                                                     |
+| `SKEW_nr`                   | `300 sec` (5 minutes)       | server                     | The length, in seconds, of allowable clock skew between server and journalist when accepting uploaded bundles.                                                                                                                                                                                                                                                                              |
+| `SKEW_c`                    | `3600 sec` (1 hour)         | source, journalist         | The length, in seconds, of allowable clock skew between a sender and server when checking bundle validity.                                                                                                                                                                                                                                                                                  |
+| `MAX_MESSAGES`              | `500`                       | server                     | The maximum number of messages the server can store, equal to the number of challenges the server sends to each party when they try to fetch messages.                                                                                                                                                                                                                                      |
+| `MESSAGE_EXPIRY_MEAN`       | `37 epochs`                 | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
+| `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`                | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
+| `ENVELOPE_LEN`              | `100,000 bytes`             | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
+| `ROTATION_DEPLOY_BUFFER`    | `7 epochs`                  | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
 
 The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source connections via Tor.
 
@@ -1350,6 +1381,7 @@ insertion order.
 [message ciphertext]: #message-ciphertext-sd-apke-ciphertext
 [message delivery hint]: #message-delivery-hint
 [status of post-quantum readiness]: #status-of-post-quantum-readiness
+[version]: #version
 
 <!-- External links -->
 
