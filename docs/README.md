@@ -161,6 +161,16 @@ However, downgrade prevention is limited by:
 - Revoked versions: A version revoked due to cryptographic weakness may affect confidentiality of messages already sent and stored on the server. Journalist and source keys must be rotated, and sources may not be linkable after the rotation.
 - If a message reply is on the server with an old version, it is impossible to distinguish whether it happened before or after a version bump that happens within the message expiry. Receivers accept replies at any version in `SUPPORTED_VERSIONS`.
 
+#### Version rollouts
+
+The [protocol](./protocol.md) describes the client and server behavior in terms of the pinned `VERSION` and `SUPPORTED_VERSIONS` configuration. During a version bump:
+
+1. FPF builds new client and server software with the new version to `SUPPORTED_VERSIONS`. Journalists sign their long-term keys and sign new key bundles with all versions in `SUPPORTED_VERSIONS`, allowing the server to store the new versions' keys. Routine version updates do not require manual verification. Revoked versions require new long-term keys and re-enrollment. Clients will still encrypt with the current `VERSION`.
+2. Set `VERSION` to the new version, and dsitribute new client and server code. Updated senders encrypt at the new version, and clients that have not yet received updates encrypt to the previous version, in `SUPPORTED_VERSIONS`.
+3. Once messages at the previous version are no longer stored on the server, remove it from `SUPPORTED_VERSIONS`. The server MUST delete roster entries and bundles with the previous version, and receivers will discard messages at that version.
+
+If a version is revoked due to cryptographic weakness, perform all three steps at the same time. This results in clients failing to send until journalists have generated and updated new keys, and sources may not be linkable because their source keys will also change.
+
 ### More hardening
 
 This protocol can be hardened further in specific parts, such as:

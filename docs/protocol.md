@@ -716,12 +716,11 @@ On receiving $`roster, pks`$, the sender:
 5. $`\forall (\text{version}, vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:
    1. If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort
    2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
-   3. If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$
-   4. If $`status_J = \texttt{active}`$ and $`\text{version} \neq \texttt{VERSION}`$: abort
+   3. If $`(vk_J^{sig}, \text{version}) \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{(vk_J^{sig}, \text{version})\}`$
 6. If $`pks = \texttt{UNAVAILABLE}`$: return
 7. $`\forall (\text{version}, vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
    1. If $`vk_J^{sig} \notin roster_{active}`$: abort
-   2. If $`\text{version} \neq \texttt{VERSION}`$: abort
+   2. If $`\text{version} \neq \texttt{VERSION}`$: continue
    3. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
    4. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert \text{version} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
    5. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J, i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
