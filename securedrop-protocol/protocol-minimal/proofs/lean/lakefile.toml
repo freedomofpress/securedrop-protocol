@@ -13,5 +13,4 @@ subDir = "backends/lean"
 
 [[require]]
 name = "hax"
-git = "https://github.com/cryspen/hax-lean"
-rev = "v0.3.44"
+path = "../../../../hax/hax-lib/proof-libs/lean"
