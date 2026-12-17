@@ -165,19 +165,16 @@ The protocol is defined with a single integer version that identifies the crypto
 - Breaking changes in the wire and encoding formats of any message
 - The cryptographic suite used for the SD-PKE and SD-APKE ciphertexts.
 
-This is never transmitted in cleartext. We assume that client software is synchronized through regular updates and the latest version is pinned in server and client software. Senders MUST encrypt with the pinned `VERSION`. Senders MUST only encrypt to journalist keys signed under that version. Receivers MUST reject messages with versions that are not in `SUPPORTED_VERSIONS` (see [config]).
+The version is never transmitted in cleartext. We assume that client software is synchronized through regular updates and the server and client software pins `VERSION` and `SUPPORTED_VERSIONS` (see [config]). `SUPPORTED_VERSIONS` includes the current `VERSION` and any previous versions to allow for an update rollout transition, and to allow message decryption for messages still on the server.
 
-A version can either be updated to a newer version, or revoked. Revoking a version requires discarding messages and can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. In the latter case, all keys require rotation, so source KDF tags MUST be updated and continuity is not guaranteed, and journalists MUST re-generate and re-upload fetch, message, and metadata keys. The version will be removed from the pinned `SUPPORTED_VERSIONS`. Routine version updates MUST be distributed with enough notice to allow journalists to sign their long-term keys and bundles to the newest version. Receivers MUST discard messages at a revoked version. Software releases pin the latest and all supported versions.
+- Senders MUST encrypt with the pinned `VERSION` and MUST only encrypt to journalist keys signed under `VERSION`.
+- Receivers MUST discard messages whose version is not in `SUPPORTED_VERSIONS`.
+- Journalists MUST sign long-term keys and key bundles under each version in `SUPPORTED_VERSIONS`. Journalists MUST retain key pairs for each version in `SUPPORTED_VERSIONS`.
+- The server accepts roster entries and bundles at any `SUPPORTED_VERSIONS` (to allow for rollout transitions), and MUST delete any keys for other versions.
 
-When a version is bumped:
+A version can either be updated to a newer version, or revoked. Revoking a version requires discarding messages and can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. If a version is revoked because of cryptographic weakness, all keys MUST be rotated (following [rotation](#33-journalist-long-term-key-rotation-and-unenrollment) for journalists and bumping KDF tags for sources.)
 
-- A journalist MUST re-sign their long-term keys (including their fetch key) with the new version and upload to the server.
-- A journalist MUST re-generate and re-upload their short-lived keys with the new version.
-- Journalists MUST NOT sign bundles under previous versions.
-- Journalists MUST retain old keys that are still supported for the message expiration bound.
-- The server MUST delete all short-lived key bundles signed with the previous versions.
-- The server MUST remove all long-term keys from the roster with a revoked version.
-- The server MUST store roster entries for previous version (not revoked) during the update transition period to allow senders to send messages while their software updates and to decrypt messages still stored on the server.
+See [Protocol versioning](./README.md#protocol-versioning) for version rollouts and security considerations.
 
 ## Keys
 
