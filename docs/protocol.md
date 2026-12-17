@@ -492,7 +492,7 @@ All ristretto255 public keys and DH shares, including $pk^{fetch}$, $X$, $Z$, an
 
 ### Message encryption (SD-APKE)
 
-SD-APKE is message encryption using Hybrid Public Key Encryption with an authenticated KEM ($\text{AKEM}$), plus a post-quantum KEM ($`\text{KEM}_{PQ}`$) used to provide quantum-safe input into the key schedule.
+SD-APKE is message encryption using Hybrid Public Key Encryption with an authenticated KEM ($\text{AKEM}$), plus a post-quantum KEM ($`\text{KEM}_{PQ}`$) used to provide the [ML-KEM shared secret] as input into the key schedule.
 Its components are described below.
 Because it combines two constructions, the SD-APKE encryption key is a tuple of the $\text{AKEM}$ key and the $\text{KEM}_{PQ}$ key. See [SD-APKE `AuthEnc`/`AuthDec` `KGen()`][sd-apke-authenc] for details.
 
@@ -570,13 +570,13 @@ This `info` parameter is greater than 64 bytes. Implementors MUST ensure that th
 
 **Why this `info` parameter?** Via the `info` parameter (and the associated data `ad` for the newsroom ID), the sender binds material to the SD-APKE ciphertext:
 
-| Component                                  | Purpose                              | How transmitted                                                                            | Where authenticated                              | Authentication prevents?                   |
-| ------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------ |
-| Sender $pk_S^{PKE}$, sender $pk_S^{fetch}$ | Attach to receive replies            | Inside SD-APKE (authenticated)                                                             | Transmitted inside PQ/T authenticated ciphertext | Key-swapping                               |
-| Sender $pk_S^{APKE}$                       | Sender authentication                | Inside SD-PKE ct (SD-APKE.DH-AKEM via underlying AEAD, SD-APKE.MLKEM **unauthenticated.**) | **Commit to in `info`**                          | Forged sender                              |
-| Receiver fetch pubkey                      | Send to intended recipient           | Not transmitted, but DH share used in message hint                                         | **Commit to in `info`**                          | Ciphertext relay/hint swap by impersonator |
-| [ML-KEM ciphertext] (`c2`)                 | Receiver runs `Decap()` to learn PSK | Transmitted in message envelope (unauthenticated)                                          | **Commit to in `info`**                          | [Re-encaps attacks][re-encaps]             |
-| Newsroom ID $NR$                           | Bind to the newsroom instance        | Not transmitted, computed from $vk_{NR}^{sig}$                                             | **Pass as AEAD `ad`**                            | Cross-instance ciphertext replay           |
+| Component                                  | Purpose                                                       | How transmitted                                                                            | Where authenticated                              | Authentication prevents?                   |
+| ------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------ |
+| Sender $pk_S^{PKE}$, sender $pk_S^{fetch}$ | Attach to receive replies                                     | Inside SD-APKE (authenticated)                                                             | Transmitted inside PQ/T authenticated ciphertext | Key-swapping                               |
+| Sender $pk_S^{APKE}$                       | Sender authentication                                         | Inside SD-PKE ct (SD-APKE.DH-AKEM via underlying AEAD, SD-APKE.MLKEM **unauthenticated.**) | **Commit to in `info`**                          | Forged sender                              |
+| Receiver fetch pubkey                      | Send to intended recipient                                    | Not transmitted, but DH share used in message hint                                         | **Commit to in `info`**                          | Ciphertext relay/hint swap by impersonator |
+| [ML-KEM ciphertext] (`c2`)                 | Receiver runs `Decap()` to recover the [ML-KEM shared secret] | Transmitted in message envelope (unauthenticated)                                          | **Commit to in `info`**                          | [Re-encaps attacks][re-encaps]             |
+| Newsroom ID $NR$                           | Bind to the newsroom instance                                 | Not transmitted, computed from $vk_{NR}^{sig}$                                             | **Pass as AEAD `ad`**                            | Cross-instance ciphertext replay           |
 
 > [!NOTE]
 > Although the DH-AKEM portion of `pkS` is already implicitly authenticated by its use in the [DH-AKEM construction][RFC 9180 §4.1], the entire `pkS` is attached for clarity, parity with formal verification methods that treat the combined key as an opaque type, and ease of future drop-in replacement if a suitable PQ-authenticated construction to replace SD-APKE emerges.
@@ -723,10 +723,10 @@ enrolled journalists.
 
 ##### Message ciphertext (SD-APKE ciphertext)
 
-The SD-APKE ciphertext is sender authenticated using classical DH-AKEM implicit authentication, and provides hybrid (post-quantum/traditional) message encryption by including a quantum-resistant secret in the encryption context using [HPKE `mode_auth_psk`][RFC 9180 §5.1.4].
-Despite the name, the "PSK" value is not a true 'pre-shared' key, and functions more like a [KEM combiner][kem-combiners].
+The SD-APKE ciphertext is sender authenticated using classical DH-AKEM implicit authentication, and provides hybrid (post-quantum/traditional) message encryption by including the [ML-KEM shared secret] $K_2$ in the encryption context using [HPKE `mode_auth_psk`][RFC 9180 §5.1.4].
+Despite the HPKE mode's name, the [ML-KEM shared secret] is not a true 'pre-shared' key, and functions more like a [KEM combiner][kem-combiners].
 Our terminology follows Alwen et al. (2023), ["The Pre-Shared Key Modes of HPKE"][alwen-2023].
-The PQ `psk` itself provides receiver authentication, but not sender authentication, due to the way it is [constructed][pskAPKE].
+The [ML-KEM shared secret] itself provides receiver authentication, but not sender authentication, due to the way it is [constructed][pskAPKE].
 
 The SD-APKE ciphertext carries a [structured plaintext message][message formats].
 Sources MUST include their long-term fetching and SD-PKE public keys in this plaintext in order to receive replies, since otherwise recipients cannot know all public key material required to reply to them.
@@ -755,7 +755,7 @@ ciphertexts and hint under a randomly generated message ID.
 
 The server MUST reject a `SendMessage` submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
 
-The final message payload to the server includes: each ciphertext; the [DH-AKEM encapsulated key] $c_1$ and [ML-KEM ciphertext] $c_2$ required to decrypt the message ciphertext; the [X-Wing ciphertext] $c$ required to decrypt the metadata ciphertext; and the two components of the message delivery hint.
+The final message payload to the server includes: the message ciphertext, made up of the [DH-AKEM encapsulated key] $c_1$, its [AEAD ciphertext] $c'$, and the [ML-KEM ciphertext] $c_2$; the metadata ciphertext, made up of the [X-Wing ciphertext] $c$ and its [AEAD ciphertext] $c'$; and the two components of the message delivery hint.
 
 |                                                        | All senders         | Reply case     |
 | ------------------------------------------------------ | ------------------- | -------------- |
@@ -999,17 +999,17 @@ Len: 32 + 1184 = 1216 bytes
 
 #### Ciphertext
 
-Encrypting the SD-APKE (message) plaintext yields the [ML-KEM ciphertext] `c2`, the [DH-AKEM encapsulated key] `c1`, and a ciphertext:
+Encrypting the SD-APKE (message) plaintext yields the [ML-KEM ciphertext] `c2`, the [DH-AKEM encapsulated key] `c1`, and the [AEAD ciphertext] `cp`:
 
-`CT_APKE` = `c2 || c1 || CT_SD_APKE`
+`CT_APKE` = `c2 || c1 || cp`
 
 Len: 1088 + 32 + ((SD-APKE_PT_LEN) + AEAD_TAG_LEN) = 1120 + (SD-APKE_PT_LEN + 16)
 
 = SD-APKE_PT_LEN + 1136
 
-Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` and a ciphertext:
+Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` and the [AEAD ciphertext] `cp`:
 
-`CT_PKE` = `c || CT_SD_PKE`
+`CT_PKE` = `c || cp`
 
 Len: XWING_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 32 + 1184 + 16
 
@@ -1094,9 +1094,9 @@ keys are revealed.
 
 | Component           | Property                                 | Status                                                           | Mechanism in this specification                                                                                                                                                                                                                   | Path forward                                                                                                                                                                                                                                                                                                                                        |
 | ------------------- | ---------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Message ciphertext  | Confidentiality                          | Hybrid PQ/T                                                      | [SD-APKE] mixes an ML-KEM-768 shared secret into the HPKE key schedule as the `psk`, alongside DHKEM(X25519) ([message ciphertext]).                                                                                                              |                                                                                                                                                                                                                                                                                                                                                     |
+| Message ciphertext  | Confidentiality                          | Hybrid PQ/T                                                      | [SD-APKE] mixes the [ML-KEM shared secret] into the HPKE key schedule as the `psk`, alongside DHKEM(X25519) ([message ciphertext]).                                                                                                               |                                                                                                                                                                                                                                                                                                                                                     |
 | Message ciphertext  | Sender authentication                    | Classical only                                                   | [SD-APKE] authenticates the sender implicitly with DH-AKEM over X25519; the ML-KEM part of $pk_S^{APKE}$ is not authenticated by it ([HPKE `info` parameter][hpke info parameter]). See also key compromise impersonation in [known limitations]. | Open research question. The full $pk_S^{APKE}$ is already bound in `info` to ease a drop-in replacement once a suitable PQ-authenticated construction exists.                                                                                                                                                                                       |
-| Message ciphertext  | Receiver authentication                  | Hybrid PQ/T for the key exchange; classical for key distribution | The PQ `psk` provides receiver authentication ([message ciphertext]). Senders learn which keys belong to which journalist only through Ed25519 signatures ([step 5][fetched]).                                                                    | Follows the signing keys.                                                                                                                                                                                                                                                                                                                           |
+| Message ciphertext  | Receiver authentication                  | Hybrid PQ/T for the key exchange; classical for key distribution | The [ML-KEM shared secret] provides receiver authentication ([message ciphertext]). Senders learn which keys belong to which journalist only through Ed25519 signatures ([step 5][fetched]).                                                      | Follows the signing keys.                                                                                                                                                                                                                                                                                                                           |
 | Metadata ciphertext | Confidentiality of the sender's identity | Hybrid PQ/T                                                      | The [SD-PKE] ciphertext that hides the sender's identity from the server uses X-Wing(X25519, ML-KEM-768) ([metadata ciphertext]).                                                                                                                 |                                                                                                                                                                                                                                                                                                                                                     |
 | Message fetching    | Unlinkability (recipient anonymity)      | Classical only                                                   | Fetching keys, delivery hints and challenges use ristretto255 Diffie-Hellman ([step 7][message-fetching]).                                                                                                                                        | A post-quantum primitive with a commutative property like Diffie-Hellman's would work for the delivery hints and challenges used to retrieve message IDs. Private information retrieval (PIR) could provide a post-quantum way to retrieve message IDs, fetch message contents, or both ([Berra et al. (2026), Appendix F][berra-2026-appendix-f]). |
 | Signing keys        | Authentication                           | Classical only                                                   | FPF, newsroom and journalist signing keys are Ed25519 ([key hierarchy]).                                                                                                                                                                          | Not yet specified.                                                                                                                                                                                                                                                                                                                                  |
@@ -1105,6 +1105,10 @@ The source's passphrase-derived master key $mk$ is a 128-bit symmetric secret an
 is not threatened by quantum attack ([step 4]).
 
 ## Glossary
+
+### AEAD ciphertext
+
+$c'$ (`cp` in pseudocode): the output of HPKE's AEAD encryption of a plaintext, including the authentication tag. [SD-APKE] `AuthEnc` and [SD-PKE] `Enc` each produce one, so $c'$ refers to the AEAD ciphertext of whichever scheme is being described. It is sent as part of the SD-APKE or SD-PKE ciphertext.
 
 ### DH-AKEM encapsulated key
 
@@ -1125,6 +1129,10 @@ hierarchy"][key hierarchy]):
 ### ML-KEM ciphertext
 
 $c_2$ (`c2` in pseudocode): the ciphertext output by ML-KEM-768 encapsulation to the receiver's $pk_R^{PQ}$ in [SD-APKE `AuthEnc`][sd-apke-authenc]. It is sent as part of the SD-APKE ciphertext and committed to in the [HPKE `info` parameter][hpke info parameter].
+
+### ML-KEM shared secret
+
+$K_2$ (`K2` in pseudocode): the shared secret output by ML-KEM-768 encapsulation, together with the [ML-KEM ciphertext] $c_2$, in [SD-APKE `AuthEnc`][sd-apke-authenc]. The receiver recovers it by decapsulating $c_2$ with $sk_R^{PQ}$. It is passed to HPKE as the `psk` of `mode_auth_psk` and is never transmitted.
 
 ### Roster
 
@@ -1215,21 +1223,21 @@ inputs of one use of a primitive from another. A signature tag is prepended to
 the signed preimage as `len(tag) || tag || m`.[^12] All values except the
 newsroom ID are fixed ASCII strings.
 
-| Value                                | Kind               | Purpose                                                    | Specified in                                 |
-| ------------------------------------ | ------------------ | ---------------------------------------------------------- | -------------------------------------------- |
-| `fpf-sig-nr`                         | Signature tag      | FPF signs the newsroom's verification key                  | [Step 2][step 2]                             |
-| `nr-sig`                             | Signature tag      | Newsroom signs a journalist's verification key             | [Step 3.1][step 3.1]                         |
-| `j-sig-ltk`                          | Signature tag      | Journalist signs their long-term SD-APKE and fetching keys | [Step 3.1][step 3.1]                         |
-| `j-sig-stk`                          | Signature tag      | Journalist signs a key bundle                              | [Step 3.2][step 3.2]                         |
-| `securedrop-source-v1`               | HKDF salt          | Derives the source's keys from the master key $mk$         | [Step 4][step 4]                             |
-| `sourcefetchkey`                     | HKDF `info`        | Source's fetching key $sk_S^{fetch}$                       | [Step 4][step 4]                             |
-| `sourceAPKEkey-dh`                   | HKDF `info`        | DH part of the source's SD-APKE key                        | [Step 4][step 4]                             |
-| `sourceAPKEkey-mlkem`                | HKDF `info`        | ML-KEM part of the source's SD-APKE key                    | [Step 4][step 4]                             |
-| `sourcePKEkey`                       | HKDF `info`        | Source's SD-PKE key $sk_S^{PKE}$                           | [Step 4][step 4]                             |
-| `SD-pskAPKE`                         | HPKE `psk_id`      | Identifies the ML-KEM shared secret used as the HPKE `psk` | [pskAPKE]                                    |
-| `securedrop-challenge-v1`            | HKDF salt          | Derives the key that encrypts a message ID in a challenge  | [Challenge encryption][challenge encryption] |
-| Newsroom ID                          | HKDF `info`        | Binds challenge keys to the newsroom (varies per newsroom) | [Challenge encryption][challenge encryption] |
-| `securedrop-protocol-placeholder-v1` | Hash-to-group seed | Placeholder fetching key in journalist messages            | [Step 6][step 6]                             |
+| Value                                | Kind               | Purpose                                                      | Specified in                                 |
+| ------------------------------------ | ------------------ | ------------------------------------------------------------ | -------------------------------------------- |
+| `fpf-sig-nr`                         | Signature tag      | FPF signs the newsroom's verification key                    | [Step 2][step 2]                             |
+| `nr-sig`                             | Signature tag      | Newsroom signs a journalist's verification key               | [Step 3.1][step 3.1]                         |
+| `j-sig-ltk`                          | Signature tag      | Journalist signs their long-term SD-APKE and fetching keys   | [Step 3.1][step 3.1]                         |
+| `j-sig-stk`                          | Signature tag      | Journalist signs a key bundle                                | [Step 3.2][step 3.2]                         |
+| `securedrop-source-v1`               | HKDF salt          | Derives the source's keys from the master key $mk$           | [Step 4][step 4]                             |
+| `sourcefetchkey`                     | HKDF `info`        | Source's fetching key $sk_S^{fetch}$                         | [Step 4][step 4]                             |
+| `sourceAPKEkey-dh`                   | HKDF `info`        | DH part of the source's SD-APKE key                          | [Step 4][step 4]                             |
+| `sourceAPKEkey-mlkem`                | HKDF `info`        | ML-KEM part of the source's SD-APKE key                      | [Step 4][step 4]                             |
+| `sourcePKEkey`                       | HKDF `info`        | Source's SD-PKE key $sk_S^{PKE}$                             | [Step 4][step 4]                             |
+| `SD-pskAPKE`                         | HPKE `psk_id`      | Identifies the [ML-KEM shared secret] used as the HPKE `psk` | [pskAPKE]                                    |
+| `securedrop-challenge-v1`            | HKDF salt          | Derives the key that encrypts a message ID in a challenge    | [Challenge encryption][challenge encryption] |
+| Newsroom ID                          | HKDF `info`        | Binds challenge keys to the newsroom (varies per newsroom)   | [Challenge encryption][challenge encryption] |
+| `securedrop-protocol-placeholder-v1` | Hash-to-group seed | Placeholder fetching key in journalist messages              | [Step 6][step 6]                             |
 
 The placeholder seed is hashed with SHA-512 and mapped to a ristretto255 point,
 which journalists may use as the fetching key in the structured plaintext
@@ -1298,6 +1306,7 @@ insertion order.
 
 <!-- Internal links -->
 
+[aead ciphertext]: #aead-ciphertext
 [AKEM]: #akem-authenticated-kem
 [api]: #api
 [appendix]: #appendix
@@ -1325,6 +1334,7 @@ insertion order.
 [messaging protocol]: #messaging-protocol
 [messaging protocol steps]: #messaging-protocol-steps
 [ml-kem ciphertext]: #ml-kem-ciphertext
+[ml-kem shared secret]: #ml-kem-shared-secret
 [metadata ciphertext]: #metadata-ciphertext-sd-pke-ciphertext
 [newsroom id]: #newsroom-id
 [notation]: #notation
