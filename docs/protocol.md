@@ -163,11 +163,11 @@ deactivate Server
 The protocol is defined with a single integer version that identifies the cryptographic suite and wire and encoding formats. This includes
 
 - Breaking changes in the wire and encoding formats of any message
-- The cryptographic suite used for challenge hints, SD-PKE, and SD-APKE ciphertexts.
+- The cryptographic suite used for the SD-PKE and SD-APKE ciphertexts.
 
-This is never transmitted in cleartext. We assume that client software is synchronized through regular updates and the latest version is pinned in server and client software. Senders MUST encrypt with the pinned `VERSION`. Source MUST only encrypt to journalist keys signed under that version. Receivers MUST reject messages with versions that are not in `SUPPORTED_VERSIONS` (see [config]).
+This is never transmitted in cleartext. We assume that client software is synchronized through regular updates and the latest version is pinned in server and client software. Senders MUST encrypt with the pinned `VERSION`. Senders MUST only encrypt to journalist keys signed under that version. Receivers MUST reject messages with versions that are not in `SUPPORTED_VERSIONS` (see [config]).
 
-A version can either be updated to a newer version, or revoked. Revoking a version requires discarding messages and can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. In the latter case, all keys require rotation, so source KDF tags MUST be updated and continuinity is not guaranteed, and journalists MUST be re-enrolled. The version will be removed from the pinned `SUPPORTED_VERSIONS`. Routine version updates MUST be distributed with enough notice to allow journalists to sign their long-term keys and bundles to the newest version. Receivers MUST discard messages at a revoked version. Software releases pin the latest and all supported versions.
+A version can either be updated to a newer version, or revoked. Revoking a version requires discarding messages and can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. In the latter case, all keys require rotation, so source KDF tags MUST be updated and continuity is not guaranteed, and journalists MUST re-generate and re-upload fetch, message, and metadata keys. The version will be removed from the pinned `SUPPORTED_VERSIONS`. Routine version updates MUST be distributed with enough notice to allow journalists to sign their long-term keys and bundles to the newest version. Receivers MUST discard messages at a revoked version. Software releases pin the latest and all supported versions.
 
 When a version is bumped:
 
@@ -177,6 +177,7 @@ When a version is bumped:
 - Journalists MUST retain old keys that are still supported for the message expiration bound.
 - The server MUST delete all short-lived key bundles signed with the previous versions.
 - The server MUST remove all long-term keys from the roster with a revoked version.
+- The server MUST store roster entries for previous version (not revoked) during the update transition period to allow senders to send messages while their software updates and to decrypt messages still stored on the server.
 
 ## Keys
 
@@ -347,17 +348,17 @@ Given:
 
 Then:
 
-| Journalist                                                                                                                     |                                                                       | Newsroom                                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| $`(sk_J^{sig}, vk_J^{sig}) \gets^{\$} \text{SIG.KGen}()`$                                                                      |                                                                       |                                                                                                                             |
-| $`(sk_J^{APKE}, pk_J^{APKE}) \gets^{\$} \text{SD-APKE.KGen}()`$                                                                |                                                                       |                                                                                                                             |
-| $`(sk_J^{fetch}, pk_J^{fetch}) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]                                                     |                                                                       |                                                                                                                             |
-| $`\sigma_J \gets^{\$} \text{SIG.Sign}(sk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}))`$ |                                                                       |                                                                                                                             |
-|                                                                                                                                | $`\longrightarrow (vk_J^{sig}, \sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ |                                                                                                                             |
-|                                                                                                                                |                                                                       | Verify $vk_J^{sig}$ manually, then store $`(vk_J^{sig}, \texttt{active})`$ for $J$                                          |
-|                                                                                                                                |                                                                       | $`\sigma_{NR}^{J} \gets^{\$} \text{SIG.Sign}(sk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert \texttt{active})`$       |
-|                                                                                                                                |                                                                       | $`b \gets \text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J)`$ |
-|                                                                                                                                |                                                                       | If $b = 1$: Store $`(\sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ and $\sigma_{NR}^{J}$ for $J$                                   |
+| Journalist                                                                                                                     |                                                                                       | Newsroom                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| $`(sk_J^{sig}, vk_J^{sig}) \gets^{\$} \text{SIG.KGen}()`$                                                                      |                                                                                       |                                                                                                                             |
+| $`(sk_J^{APKE}, pk_J^{APKE}) \gets^{\$} \text{SD-APKE.KGen}()`$                                                                |                                                                                       |                                                                                                                             |
+| $`(sk_J^{fetch}, pk_J^{fetch}) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]                                                     |                                                                                       |                                                                                                                             |
+| $`\sigma_J \gets^{\$} \text{SIG.Sign}(sk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}))`$ |                                                                                       |                                                                                                                             |
+|                                                                                                                                | $`\longrightarrow (\text{version}, vk_J^{sig}, \sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ |                                                                                                                             |
+|                                                                                                                                |                                                                                       | Verify $vk_J^{sig}$ manually, then store $`(vk_J^{sig}, \texttt{active})`$ for $J$                                          |
+|                                                                                                                                |                                                                                       | $`\sigma_{NR}^{J} \gets^{\$} \text{SIG.Sign}(sk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert \texttt{active})`$       |
+|                                                                                                                                |                                                                                       | $`b \gets \text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J)`$ |
+|                                                                                                                                |                                                                                       | If $b = 1$: Store $`(\text{version}, \sigma_J, pk_J^{APKE}, pk_J^{fetch})`$ and $\sigma_{NR}^{J}$ for $J$                   |
 
 ##### 3.2. Setup and periodic replenishment of $n$ signed key bundles
 
@@ -555,7 +556,7 @@ def KGen():
 def AuthEnc(
         sk=(skS1, skS2),  # NB. invalid Python syntax for parity with the mathematical signature
         pk=(pkR1, pkR2),
-        m, version=VERSION, ad, info_incl=pkR_fetch): # Sender commits to recipient fetch pubkey here
+        m, ad, version=VERSION, info_incl=pkR_fetch): # Sender commits to recipient fetch pubkey here
     pkS = (skS1.public(), skS2.public())
     (c2, K2) = KEM_PQ.Encap(pkR=pkR2)
     # `info` parameter binds all of: version, c2, 'info_incl' (pkR_fetch), and pkS to encryption context
@@ -660,18 +661,18 @@ At time $`t`$, the server MUST only serve bundles whose epoch equals $`\text{Epo
 
 If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST respond with `UNAVAILABLE` in place of the signed key bundles in `RequestKeys`. It still serves the [welcome bundle], which receivers need in [step 7][message-fetching]. `UNAVAILABLE` is distinct from an empty set of key bundles, so a sender learns that the server is at capacity prior to composing a message, rather than having it rejected at submission time. A sender (source or journalist) who receives no key bundles SHOULD NOT submit a message.
 
-A sender MUST verify the welcome bundle and signed key bundles from the same response before use and MUST NOT combine a signed key bundle with a welcome bundle cached from an earlier response. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
+A sender MUST verify the welcome bundle and signed key bundles from the same response before use and MUST NOT combine a signed key bundle with a welcome bundle cached from an earlier response. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if an active entry's version is not the latest pinned `VERSION`, or more than one roster entry has the same $vk_J^{sig}$ per version. It MUST associate each
 signed key bundle with an _active_ journalist in the roster by $vk_J^{sig}$ and abort if
-any bundle maps to an expired or revoked entry or cannot be associated. The sender MUST validate that the epoch of the bundle is valid at the current time with its own configured allowable client `SKEW_c`. It MUST abort if more than one bundle is associated with the same active journalist `J`, which indicates server misbehavior.
+any bundle maps to an old version, an expired or revoked entry or cannot be associated. The sender MUST validate that the epoch of the bundle is valid at the current time with its own configured allowable client `SKEW_c`. It MUST abort if more than one bundle is associated with the same active journalist `J`, which indicates server misbehavior.
 
-Let $roster$ be the [roster] containing the set of entries $(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)$. Let $roster_{active} \subseteq roster$ be the subset of active journalists where $status_J = \texttt{active}$.
+Let $roster$ be the [roster] containing the set of entries $(\text{version}, vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)$. Let $roster_{active} \subseteq roster$ be the subset of active journalists where $status_J = \texttt{active}$.
 
 Given:
 
 |                                | Anyone                                                |
 | ------------------------------ | ----------------------------------------------------- |
 | Pinned in client               | $vk_{FPF}^{sig}$                                      |
-| Pinned in client               | $\text{version}$                                      |
+| Pinned in client               | `VERSION`, `SUPPORTED_VERSIONS`                       |
 | Published by server            | $vk_{NR}^{sig}$, \sigma_{FPF}^{NR}$                   |
 | Published by server (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
 | Computed by client             | \text{server\_id}                                     |
@@ -698,14 +699,14 @@ Then at each party's current time `t`:
 
 On `RequestKeys`, the server:
 
-1. $`roster \gets \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)\}`$ for all $J$
+1. $`roster \gets \{(\text{version}, vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)\}`$ for all $J$
 2. If $`\lvert database \rvert + \lvert roster_{active} \rvert \gt \text{MAX\_MESSAGES}`$: $`pks \gets \texttt{UNAVAILABLE}`$
 3. Else:
-   1. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
-   2. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
+   1. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ and $`version = \texttt{VERSION}`$ at random
+   2. $`pks \gets \{(\text{version}, vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
 4. Sends $`roster, pks`$ to the sender
 
-**Key unavailability**: If $`(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e = \text{Epoch}(t)), \sigma_{J,i}`$ is unavailable for $`J`$ at time $`t`$, $`J`$ is skipped (no "key of last resort" approach).
+**Key unavailability**: If $`(\text{version}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e = \text{Epoch}(t)), \sigma_{J,i}`$ is unavailable for $`J`$ at time $`t`$, $`J`$ is skipped (no "key of last resort" approach).
 
 ##### Sender: verify keys
 
@@ -715,16 +716,18 @@ On receiving $`roster, pks`$, the sender:
 2. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end}, \sigma_{FPF}^{rot}) = 0`$: abort
 3. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{Epoch}(t - \text{SKEW}_c) > e_{end}`$: set $`vk_{NR,prev}^{sig} \gets \bot`$
 4. $`seen_{roster}, seen_{pks} \gets \emptyset`$
-5. $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:
+5. $`\forall (\text{version}, vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:
    1. If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort
    2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert \text{version} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
    3. If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$
+   4. If $`status_J = \texttt{active}`$ and $`\text{version} \neq \texttt{VERSION}`$: abort
 6. If $`pks = \texttt{UNAVAILABLE}`$: return
-7. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
+7. $`\forall (\text{version}, vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
    1. If $`vk_J^{sig} \notin roster_{active}`$: abort
-   2. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
-   3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert \text{version} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
-   4. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J, i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
+   2. If $`\text{version} \neq \texttt{VERSION}`$: abort
+   3. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
+   4. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert \text{version} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
+   5. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J, i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
 
 #### Protocol Step 6: Sender submits a message
 
@@ -806,14 +809,14 @@ Then, for some message $m$, and $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{
 
 For message $m$, the sender:
 
-1. $`rcpts \gets \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch}) : (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, \_) \in pks, (vk_J^{sig}, pk_J^{fetch}, \_, \_, \_, \_) \in roster_{active} \}`$
+1. $`rcpts \gets \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch}) : (\_, vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, \_) \in pks, (\_, vk_J^{sig}, pk_J^{fetch}, \_, \_, \_, \_) \in roster_{active} \}`$
 2. **Reply case:** A journalist $J$ replaces their own entry, holding key bundle $i$, with the key bundle and fetching key of the source $R$ to whom they are replying:
    1. $`rcpts \gets rcpts \setminus \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch})\}`$
    2. $`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$
 3. $`\forall (pk_{R,i}^{APKE}, pk_{R,i}^{PKE}, pk_{R,i}^{fetch}) \in rcpts`$:
    1. $`pt \gets \text{Pad}(pk_S^{fetch} \Vert pk_S^{PKE} \Vert m)`$
-   2. $`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, version, pk_{R,i}^{fetch})`$ (see note)
-   3. $`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, version \Vert pk_S^{APKE}, -, -)`$
+   2. $`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, VERSION, pk_{R,i}^{fetch})`$ (see note)
+   3. $`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, VERSION \Vert pk_S^{APKE}, -, -)`$
    4. $`C_S \gets (ct^{APKE}, ct^{PKE})`$
    5. $`(x, X) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]
    6. $`Z \gets \text{Ristretto255.DH}(x, pk_{R,i}^{fetch})`$
@@ -945,16 +948,16 @@ On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
      2. $`sk_R^{APKE} \gets sk_{R,i}^{APKE}`$
      3. $`\text{version} \Vert pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, -)`$
      4. If $pk_S^{APKE} \neq \bot$: break
-3. If $pk_S^{APKE} = \bot$, jump to step 9
-4. If $version$ is not in `SUPPORTED_VERSIONS`, jump to step 9
-5. If journalist: if $version$ does not match the version in bundle $i$, jump to step 11.
+3. If $pk_S^{APKE} = \bot$, jump to step 11
+4. If $\text{version}$ is not in `SUPPORTED_VERSIONS`, jump to step 11
+5. If journalist: if $version$ does not match the version the bundle $i$ signed, jump to step 11.
 6. Set $pt \gets \bot$, and $`\forall n \in N`$:
    1. $`pt \gets \text{SD-APKE.AuthDec}(sk_R^{APKE}, pk_S^{APKE}, ct^{APKE}, n, version, pk_R^{fetch})`$ (see note)
    2. If $pt \neq \bot$: break
 7. If $pt = \bot$, jump to step 11.
 8. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
-9. If $`\exists (\_, \_, pk_S^{APKE}, \texttt{revoked}, \_, \_) \in roster`$: discard message, jump to step 11
-10. If source: if $`(\_, \_, pk_S^{APKE}, \_, \_, \_) \notin roster`$, discard message, jump to step 11
+9. If there is a roster entry $r$ with $pk_S^{APKE}$: If $`version_r \notin \texttt{SUPPORTED\_VERSIONS}`$ or $`status_J = \texttt{revoked}`$: discard message, jump to step 11
+10. If source: if $`(\_, \_, \_, pk_S^{APKE}, \_, \_, \_) \notin roster`$, discard message, jump to step 11
 11. $`fetched \gets fetched \cup \{cid\}`$
 12. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
 
@@ -973,25 +976,23 @@ Implementors MUST implement robust message-parsing and are expected to gracefull
 
 #### Version format
 
-The `version` is an always increasing integer and is encoded as a 16-bit unsigned big-endian integers `u16_be(version)`.
+The `version` is an always increasing integer and is encoded as a 16-bit unsigned big-endian integer `u16_be(version)`.
 
 #### Roster entry format
 
-`VK_BYTES || JOURNALIST_FETCH_PUBKEY_BYTES || JOURNALIST_APKE_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_MLKEM_PUBKEY_BYTES || status || NR_SIGNATURE_BYTES || J_SIGNATURE_BYTES`
-
-FIXME: add version
+`version || VK_BYTES || JOURNALIST_FETCH_PUBKEY_BYTES || JOURNALIST_APKE_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_MLKEM_PUBKEY_BYTES || status || NR_SIGNATURE_BYTES || J_SIGNATURE_BYTES`
 
 where `status` is serialized as one byte: `0x01` active, `0x02` expired, `0x03` revoked. Other values MUST be rejected at parsing.
 
-Len: 32 + 32 + 32 + 1184 + 1 + 64 + 64 = 1409 bytes
+Len: 2 + 32 + 32 + 32 + 1184 + 1 + 64 + 64 = 1411 bytes
 
 #### Signed key bundle format
 
-`SIGNATURE_BYTES || JOURNALIST_APKE_E_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_E_MLKEM_PUBKEY_BYTES || JOURNALIST_SHORT_TERM_PKE_PUBKEY_BYTES || epoch`
+`version || SIGNATURE_BYTES || JOURNALIST_APKE_E_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_E_MLKEM_PUBKEY_BYTES || JOURNALIST_SHORT_TERM_PKE_PUBKEY_BYTES || epoch`
 
 where `epoch` is serialized per [epoch format].
 
-Len: 64 + 32 + 1184 + 1216 + 4 = 2500 bytes
+Len: 2 + 64 + 32 + 1184 + 1216 + 4 = 2502 bytes
 
 #### Plaintext
 
@@ -1009,7 +1010,7 @@ Content len: 32 bytes + 1216 bytes + len(structured_message)
 
 = structured message size + 1248.
 
-With the value of `ENVELOPE_LEN = 100,000  bytes` from [config](#config) and the equality `PLAINTEXT_LEN = ENVELOPE_LEN - 3552` from [Encrypted envelope](#encrypted-envelope-message-payload), the maximum length of the structured message is `(ENVELOPE_LEN - 3554) - 4 - 1248 = 95,194 bytes`.
+With the value of `ENVELOPE_LEN = 100,000  bytes` from [config](#config) and the equality `PLAINTEXT_LEN = ENVELOPE_LEN - 3554` from [Encrypted envelope](#encrypted-envelope-message-payload), the maximum length of the structured message is `(ENVELOPE_LEN - 3554) - 4 - 1248 = 95,194 bytes`.
 
 After successful parsing and decryption of the [SD-APKE ciphertext](#ciphertext), the recipient MUST check that the messages are properly length prefixed and zero-padded:
 
@@ -1040,7 +1041,7 @@ Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` an
 
 `CT_PKE` = `c || CT_SD_PKE`
 
-Len: XWING_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 2 + 32 + 1184 + 16
+Len: XWING_CT_LEN + (VERSION_LEN + DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 2 + 32 + 1184 + 16
 
 = 2354
 

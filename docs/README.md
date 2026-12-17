@@ -147,8 +147,6 @@ A good existing protocol for serving the revocation would be OCSP stapling serve
 
 The protocol [version](./protocol.md#version) is never transmitted in cleartext. Senders always encrypt with the latest version pinned in the client software, and receivers accept messages with versions in `SUPPORTED_VERSIONS`. Clients are kept up to date through regular updates.
 
-During a version bump... server behavior
-
 #### Downgrade prevention
 
 A downgrade attack causes a sender to encrypt or a receiver to accept a message under an older version. The protocol prevents this by:
