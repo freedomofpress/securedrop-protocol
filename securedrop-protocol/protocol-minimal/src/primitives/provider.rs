@@ -47,6 +47,7 @@ pub mod ristretto255 {
     /// A scalar in $\mathbb{Z}_\ell$.
     #[cfg_attr(hax, hax_lib::opaque)]
     #[derive(Clone, Copy, Debug)]
+    #[cfg_attr(not(hax), derive(zeroize::Zeroize))]
     pub(crate) struct Scalar(DalekScalar);
 
     /// Sample $x \in \mathbb{F}_\ell$ by reducing `seed` modulo $\ell$.
