@@ -1,0 +1,5 @@
+/llbc/
+/aeneas-error.log
+
+# Might be a symlink rather than a directory:
+/.lake
