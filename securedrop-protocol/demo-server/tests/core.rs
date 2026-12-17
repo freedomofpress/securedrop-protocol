@@ -6,8 +6,8 @@ use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
 
 use securedrop_protocol_minimal::api::{Api, Client, JournalistApi};
-use securedrop_protocol_minimal::challenge::MAX_MESSAGES;
 use securedrop_protocol_minimal::keys::{FPFKeyPair, NewsroomKeyPair};
+use securedrop_protocol_minimal::server::MAX_MESSAGES;
 
 use securedrop_demo_server::Server;
 use securedrop_protocol_minimal::{Journalist, JournalistPublic, Source, UserPublic, UserSecret};
@@ -338,7 +338,9 @@ fn protocol_step_6_source_submits_message() {
         .expect("Can submit message");
 
     // Submit the message to the server
-    let message_id = server_session.handle_message_submit(message.clone(), &mut rng);
+    let message_id = server_session
+        .handle_message_submit(message.clone(), &mut rng)
+        .expect("Server accepts message below capacity");
 
     // Verify that the message was stored
     assert!(server_session.has_message(&message_id));
@@ -414,7 +416,9 @@ fn protocol_step_7_message_id_fetch() {
         .submit_message(&mut rng, message_content, &source, &journalist_publics[0])
         .expect("Can submit message");
 
-    let message_id = server_session.handle_message_submit(message.clone(), &mut rng);
+    let message_id = server_session
+        .handle_message_submit(message.clone(), &mut rng)
+        .expect("Server accepts message below capacity");
 
     // Step 7: Test message ID fetch from journalist perspective
     let journalist_fetch_request = journalist.fetch_message_ids(&mut rng);
@@ -442,4 +446,87 @@ fn protocol_step_7_message_id_fetch() {
         server_session.handle_request_challenges(empty_fetch_request, &mut rng);
     assert_eq!(empty_fetch_response.count, MAX_MESSAGES);
     assert_eq!(empty_fetch_response.messages.len(), MAX_MESSAGES);
+}
+
+/// Step 6: The server rejects submissions once it stores `MAX_MESSAGES` messages
+#[test]
+fn protocol_step_6_reject_submission_at_max_messages() {
+    let mut rng = get_rng();
+
+    let mut server_session = Server::new();
+
+    let newsroom_setup_request = server_session
+        .create_newsroom_setup_request(&mut rng)
+        .expect("Can create newsroom setup request");
+    let newsroom_verifying_key = newsroom_setup_request.newsroom_verifying_key;
+
+    let fpf_keypair = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
+    let newsroom_setup_response = newsroom_setup_request
+        .sign(&fpf_keypair)
+        .expect("Can sign newsroom setup request");
+    server_session.set_fpf_signature(newsroom_setup_response.sig);
+
+    let mut journalist = Journalist::new(&mut rng, DEFAULT_NUM_EPHEMERAL_KEYBUNDLES_JOURNALIST);
+    let journalist_setup_request = journalist
+        .create_setup_request()
+        .expect("Can create journalist setup request");
+    server_session
+        .setup_journalist(journalist_setup_request)
+        .expect("Can setup journalist");
+    journalist.set_newsroom_verifying_key(newsroom_verifying_key);
+
+    let ephemeral_key_request = journalist.create_ephemeral_key_request();
+    server_session
+        .handle_ephemeral_key_request(ephemeral_key_request)
+        .expect("Can handle ephemeral key request");
+
+    let mut source = Source::new(&mut rng);
+    let welcome = server_session
+        .handle_welcome()
+        .expect("Welcome bundle should be available");
+    source
+        .handle_welcome(&welcome, &fpf_keypair.verifying_key())
+        .expect("Welcome bundle should be valid");
+    let ephemeral = server_session.handle_journalist_ephemeral_keys(&mut rng);
+    let journalist_publics = source
+        .verify_ephemeral_keys(&welcome.journalists, &ephemeral)
+        .expect("Journalist ephemeral keys should be valid");
+
+    let message = source
+        .submit_message(&mut rng, b"Hello!", &source, &journalist_publics[0])
+        .expect("Can submit message");
+
+    // Fill the server up to capacity. The server stores each submission under
+    // a fresh ID, so resubmitting the same envelope is enough here.
+    let mut message_ids = Vec::with_capacity(MAX_MESSAGES);
+    for _ in 0..MAX_MESSAGES {
+        let message_id = server_session
+            .handle_message_submit(message.clone(), &mut rng)
+            .expect("Server accepts message below capacity");
+        message_ids.push(message_id);
+    }
+
+    // The next submission is rejected.
+    assert!(
+        server_session
+            .handle_message_submit(message.clone(), &mut rng)
+            .is_err(),
+        "Server should reject a submission once it stores MAX_MESSAGES messages"
+    );
+
+    // All accepted messages are still stored.
+    assert!(message_ids.iter().all(|id| server_session.has_message(id)));
+
+    // The fetch response still has exactly MAX_MESSAGES challenges, and the
+    // journalist can recover every stored message ID.
+    let fetch_request = journalist.fetch_message_ids(&mut rng);
+    let fetch_response = server_session.handle_request_challenges(fetch_request, &mut rng);
+    assert_eq!(fetch_response.count, MAX_MESSAGES);
+    assert_eq!(fetch_response.messages.len(), MAX_MESSAGES);
+
+    let recovered = journalist
+        .solve_fetch_challenges(&fetch_response.messages)
+        .expect("Can process message ID response");
+    assert_eq!(recovered.len(), MAX_MESSAGES);
+    assert!(message_ids.iter().all(|id| recovered.contains(id)));
 }
