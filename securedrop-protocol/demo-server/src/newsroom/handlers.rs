@@ -98,18 +98,26 @@ pub(crate) async fn get_journalist_ephemeral_keys(
 }
 
 /// Stores the source's envelope under a freshly generated message ID and returns the ID.
+///
+/// Rejects the submission if the server already stores `MAX_MESSAGES` messages.
 pub(crate) async fn post_message(
     State(state): State<AppState>,
     Json(envelope): Json<Envelope>,
-) -> Json<MessageSubmitResponse> {
+) -> Result<Json<MessageSubmitResponse>, (StatusCode, String)> {
     let message_id = state
         .lock()
         .expect("server mutex poisoned")
-        .handle_message_submit(envelope, &mut rand::rng());
+        .handle_message_submit(envelope, &mut rand::rng())
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "newsroom is at message capacity".to_string(),
+            )
+        })?;
 
-    Json(MessageSubmitResponse {
+    Ok(Json(MessageSubmitResponse {
         message_id: message_id.to_string(),
-    })
+    }))
 }
 
 /// Message ID fetch: the server returns a fixed size set of per-request
