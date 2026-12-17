@@ -71,3 +71,8 @@ libcrux-traits = { git = "https://github.com/celabshq/libcrux", rev = "9d5290ec8
 libcrux-secrets = { git = "https://github.com/celabshq/libcrux", rev = "9d5290ec8e432caad9172e4e02c9062e8fcf4b7f" }
 libcrux-platform = { git = "https://github.com/celabshq/libcrux", rev = "9d5290ec8e432caad9172e4e02c9062e8fcf4b7f" }
 libcrux-intrinsics = { git = "https://github.com/celabshq/libcrux", rev = "9d5290ec8e432caad9172e4e02c9062e8fcf4b7f" }
+
+# Optimize dependencies (the crypto stack) in dev/test builds. Unoptimized,
+# computing and solving MAX_MESSAGES fetch challenges makes the tests very slow.
+[profile.dev.package."*"]
+opt-level = 2
