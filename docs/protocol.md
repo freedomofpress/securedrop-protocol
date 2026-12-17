@@ -483,7 +483,7 @@ To check for messages, a recipient runs a challenge-based fetching protocol.
 |                      | $`m \gets \text{Dec}(sk, c, ad, info)`$                                            | Decrypt a ciphertext $c$ using a recipient's private key $sk$; rest as above                                                                                                                                              |
 | [`SD-APKE`][SD-APKE] | [Authenticated public-key encryption][SD-APKE]                                     |                                                                                                                                                                                                                           |
 |                      | $`(sk, pk) \gets^{\$} \text{KGen}()`$                                              | Generate keys                                                                                                                                                                                                             |
-|                      | $`c \gets^{\$} \text{AuthEnc}(sk, pk, m, ad, info\_incl)`$                         | Encrypt a message $m$ to a recipient's public key $pk$ using private key $sk$, associated data $ad$, and $`info\_incl`$                                                                                                   |
+|                      | $`c = ((c_1, c'), c_2) \gets^{\$} \text{AuthEnc}(sk, pk, m, ad, info\_incl)`$      | Encrypt a message $m$ to a recipient's public key $pk$ using private key $sk$, associated data $ad$, and $`info\_incl`$                                                                                                   |
 |                      | $`m \gets \text{AuthDec}(sk, pk, c, ad, info\_incl)`$                              | Decrypt a ciphertext $c$ using a recipient's private key $sk$ and a sender's public key $pk$; rest as above                                                                                                               |
 | `Ristretto255`       | $`(sk, pk) \gets^{\$} \text{KGen}()`$                                              | Generate a ristretto255 Diffie–Hellman keypair by sampling $`x \gets^{\$} \mathbb{F}_\ell`$, the ristretto255 scalar field, and computing $`pk = x \cdot B`$, where $`B \in \mathbb{G}_{\mathrm{R255}}`$ is the basepoint |
 |                      | $`K \gets \text{DH}(sk, pk')`$                                                     | Perform a Diffie–Hellman agreement between two ristretto255 keys, where $`K = sk \cdot pk' = sk' \cdot pk \in \mathbb{G}_{\mathrm{R255}}`$                                                                                |
@@ -592,11 +592,11 @@ $\text{SD-PKE}[\text{KEM}_H, \text{AEAD}, \text{KS}]$ instantiates [HPKE
 - $\text{AEAD} =$ ChaCha20Poly1305
 - $\text{KS} =$ HPKE's [`KeySchedule()`][RFC 9180 §5.1] with [HKDF-SHA256][RFC 9180 §7.2]
 
-| Syntax                                                | Description                                                  |
-| ----------------------------------------------------- | ------------------------------------------------------------ |
-| $`(sk_S^{PKE}, pk_S^{PKE}) \gets^{\$} \text{KGen}()`$ | Generate keys                                                |
-| $`(c, c') \gets^{\$} \text{Enc}(pk_R^{PKE}, m)`$      | Encrypt a message $m$ via HPKE in [`mode_base`][RFC 9180 §5] |
-| $`m \gets \text{Dec}(sk_R^{PKE}, (c, c'))`$           | Decrypt a message $m$ via HPKE in [`mode_base`][RFC 9180 §5] |
+| Syntax                                                      | Description                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------ |
+| $`(sk_S^{PKE}, pk_S^{PKE}) \gets^{\$} \text{KGen}()`$       | Generate keys                                                |
+| $`(c, c') \gets^{\$} \text{Enc}(pk_R^{PKE}, m, aad, info)`$ | Encrypt a message $m$ via HPKE in [`mode_base`][RFC 9180 §5] |
+| $`m \gets \text{Dec}(sk_R^{PKE}, (c, c'), aad, info)`$      | Decrypt a message $m$ via HPKE in [`mode_base`][RFC 9180 §5] |
 
 Concretely, using HPKE's [single-shot APIs][RFC 9180 §6.1]:
 
@@ -605,12 +605,12 @@ def KGen():
     (skS, pkS) = KEM_H.KGen()
     return (skS, pkS)
 
-def Enc(pkR, m):
-    c, cp = HPKE.SealBase(pkR=pkR, info=None, aad=None, pt=m)  # where cp = c'
+def Enc(pkR, m, aad, info):
+    c, cp = HPKE.SealBase(pkR=pkR, info=info, aad=aad, pt=m)  # where cp = c'
     return (c, cp)
 
-def Dec(skR, c, cp):  # where cp = c' in (c, cp)
-    m = HPKE.OpenBase(enc=c, skR=skR, info=None, aad=None, ct=cp)
+def Dec(skR, (c, cp), aad, info):  # where cp = c' in (c, cp)
+    m = HPKE.OpenBase(enc=c, skR=skR, info=info, aad=aad, ct=cp)
     return m
 ```
 
@@ -649,9 +649,9 @@ Given:
 |                                | Anyone                                                |
 | ------------------------------ | ----------------------------------------------------- |
 | Pinned in client               | $vk_{FPF}^{sig}$                                      |
-| Published by server            | $vk_{NR}^{sig}$, \sigma_{FPF}^{NR}$                   |
+| Published by server            | $vk_{NR}^{sig}$, $\sigma_{FPF}^{NR}$                  |
 | Published by server (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
-| Computed by client             | \text{server\_id}                                     |
+| Computed by client             | $\text{server\_id}$                                   |
 | Computed by client             | $NR$                                                  |
 | Computed by client (optional)  | $NR_{prev}$                                           |
 
@@ -679,7 +679,7 @@ On `RequestKeys`, the server:
 2. If $`\lvert database \rvert + \lvert roster_{active} \rvert \gt \text{MAX\_MESSAGES}`$: $`pks \gets \texttt{UNAVAILABLE}`$
 3. Else:
    1. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
-   2. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i})\}`$ for all $J$[^10]
+   2. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i})\}`$ for all $J$[^10]
 4. Sends $`roster, pks`$ to the sender
 
 **Key unavailability**: If $`(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e = \text{Epoch}(t)), \sigma_{J,i}`$ is unavailable for $`J`$ at time $`t`$, $`J`$ is skipped (no "key of last resort" approach).
@@ -697,11 +697,11 @@ On receiving $`roster, pks`$, the sender:
    2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
    3. If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$
 6. If $`pks = \texttt{UNAVAILABLE}`$: return
-7. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J, i}) \in pks`$:
+7. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i}) \in pks`$:
    1. If $`vk_J^{sig} \notin roster_{active}`$: abort
    2. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
-   3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J, i}, \sigma_{J,i}) = 0`$: abort
-   4. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J, i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
+   3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J,i}, \sigma_{J,i}) = 0`$: abort
+   4. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J,i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
 
 #### Protocol Step 6: Sender submits a message
 
@@ -730,7 +730,7 @@ The [ML-KEM shared secret] itself provides receiver authentication, but not send
 
 The SD-APKE ciphertext carries a [structured plaintext message][message formats].
 Sources MUST include their long-term fetching and SD-PKE public keys in this plaintext in order to receive replies, since otherwise recipients cannot know all public key material required to reply to them.
-Since recipients always retrieve fresh public keys before responding to a journalist, long-term keys included by journalists inside the structured plaintext message are ignored by recipients during decryption, and journalists MAY therefore include placeholder values, particularly because a journalist does not have a "long-term" SD-PKE key.
+Since recipients always retrieve fresh public keys before responding to a journalist, long-term keys included by journalists inside the structured plaintext message are ignored by recipients during decryption. Journalists SHOULD therefore include placeholder values, including a non-identity fetching key generated using the hash-to-group seed `securedrop-protocol-placeholder-v1` (see [domain separators]).
 Journalists MUST always produce both the same size SD-APKE ciphertext (see [ciphertext](#ciphertext)) and the same size structured plaintext message as sources.
 
 **One-time drop mode extension**: An extension implementation MAY omit the sender's fetching and SD-PKE keys from the plaintext message, offering improved deniability (no possibility for pending ciphertexts) but forgoing the sender's ability to receive replies.
@@ -787,17 +787,17 @@ For message $m$, the sender:
 2. **Reply case:** A journalist $J$ replaces their own entry, holding key bundle $i$, with the key bundle and fetching key of the source $R$ to whom they are replying:
    1. $`rcpts \gets rcpts \setminus \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch})\}`$
    2. $`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$
-3. $`\forall (pk_{R,i}^{APKE}, pk_{R,i}^{PKE}, pk_{R,i}^{fetch}) \in rcpts`$:
+3. $`\forall (pk_{R,i}^{APKE}, pk_{R,i}^{PKE}, pk_R^{fetch}) \in rcpts`$:
    1. $`pt \gets \text{Pad}(pk_S^{fetch} \Vert pk_S^{PKE} \Vert m)`$
-   2. $`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, pk_{R,i}^{fetch})`$ (see note)
+   2. $`ct^{APKE} \gets \text{SD-APKE.AuthEnc}(sk_S^{APKE}, pk_{R,i}^{APKE}, pt, NR, pk_R^{fetch})`$ (see note)
    3. $`ct^{PKE} \gets \text{SD-PKE.Enc}(pk_{R,i}^{PKE}, pk_S^{APKE}, -, -)`$
    4. $`C_S \gets (ct^{APKE}, ct^{PKE})`$
    5. $`(x, X) \gets^{\$} \text{Ristretto255.KGen}()`$[^8]
-   6. $`Z \gets \text{Ristretto255.DH}(x, pk_{R,i}^{fetch})`$
+   6. $`Z \gets \text{Ristretto255.DH}(x, pk_R^{fetch})`$
    7. Sends $`\texttt{SendMessage}(C_S, X, Z)`$ to the server
 
 > [!NOTE]
-> $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of the [ML-KEM ciphertext] $c_2$, $`pk_{R,i}^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
+> $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of the [ML-KEM ciphertext] $c_2$, $`pk_R^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
 
 #### Server receipt
 
@@ -885,7 +885,7 @@ On `RequestMessages`, the server:
 
 1. Samples a fake challenge hint: $`\tilde{x}, \tilde{z} \gets^{\$} \mathbb{Z}_\ell`$ and $`\tilde{X}, \tilde{Z} \gets (g^{\tilde{x}}, g^{\tilde{z}})`$[^15]
 2. Sets $`challs \gets \emptyset`$
-3. $`\forall k \in [0, \texttt{MAX\_MESSAGES} - 1]`$[^1]:
+3. $`\forall k \in [0, \text{MAX\_MESSAGES} - 1]`$[^1]:
    1. If $`C_k = (id_k, C_{S_k}, X_k, Z_k, e_{exp_k}) \in database`$, uses the stored $`(id_k, X_k, Z_k)`$. Otherwise sets $`(id_k, X_k, Z_k) \gets (0^{il}, \tilde{X}, \tilde{Z})`$
    2. $`r_k \gets^{\$} \mathbb{Z}_\ell`$[^3]
    3. $`Q_k \gets X_k^{r_k}`$
@@ -970,7 +970,7 @@ Len: 64 + 32 + 1184 + 1216 + 4 = 2500 bytes
 
 `u32_be(len(content)) || content || 0x00...`
 
-where `u32_be(len(content))` is the 4-byte unsigned big-endian length prefix. Allowable values range from 1248 to `PLAINTEXT_LEN - 4`, see below and [Encrypted envelope](#encrypted-envelope-message-payload).
+where `u32_be(len(content))` is the 4-byte unsigned big-endian length prefix. Allowable values range from 1248 to `PT_LEN - 4`, see below and [Encrypted envelope](#encrypted-envelope-message-payload).
 
 The `content` is structured as
 
@@ -980,7 +980,7 @@ Content len: 32 bytes + 1216 bytes + len(structured_message)
 
 = structured message size + 1248.
 
-With the value of `ENVELOPE_LEN = 100,000  bytes` from [config](#config) and the equality `PLAINTEXT_LEN = ENVELOPE_LEN - 3552` from [Encrypted envelope](#encrypted-envelope-message-payload), the maximum length of the structured message is `(ENVELOPE_LEN - 3552) - 4 - 1248 = 95,196 bytes`.
+With the value of `ENVELOPE_LEN = 100,000  bytes` from [config](#config) and the equality `PT_LEN = ENVELOPE_LEN - 3552` from [Encrypted envelope](#encrypted-envelope-message-payload), the maximum length of the structured message is `(ENVELOPE_LEN - 3552) - 4 - 1248 = 95,196 bytes`.
 
 After successful parsing and decryption of the [SD-APKE ciphertext](#ciphertext), the receipient MUST check that the messages are properly length prefixed and zero-padded:
 
@@ -1003,9 +1003,9 @@ Encrypting the SD-APKE (message) plaintext yields the [ML-KEM ciphertext] `c2`, 
 
 `CT_APKE` = `c2 || c1 || cp`
 
-Len: 1088 + 32 + ((SD-APKE_PT_LEN) + AEAD_TAG_LEN) = 1120 + (SD-APKE_PT_LEN + 16)
+Len: 1088 + 32 + (PT_LEN + AEAD_TAG_LEN) = 1120 + (PT_LEN + 16)
 
-= SD-APKE_PT_LEN + 1136
+= PT_LEN + 1136
 
 Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` and the [AEAD ciphertext] `cp`:
 
@@ -1019,9 +1019,9 @@ Len: XWING_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 32
 
 `encrypted_envelope` = `X || Z || CT_APKE || CT_PKE` = (ephemeral pk || dh(ephemeral pk, receiver fetch pk) || CT_APKE || CT_PKE)
 
-Len: 32 + 32 + (SD-APKE_PT_LEN + 1136) + 2352
+Len: 32 + 32 + (PT_LEN + 1136) + 2352
 
-= SD-APKE_PT_LEN + 3552
+= PT_LEN + 3552
 
 The length of the encrypted envelope is fixed to a size of `ENVELOPE_LEN` (see [config](#config)). With that value, `SD-APKE` plaintext size is `ENVELOPE_LEN - 3552`.
 
@@ -1223,24 +1223,26 @@ inputs of one use of a primitive from another. A signature tag is prepended to
 the signed preimage as `len(tag) || tag || m`.[^12] All values except the
 newsroom ID are fixed ASCII strings.
 
-| Value                                | Kind               | Purpose                                                      | Specified in                                 |
-| ------------------------------------ | ------------------ | ------------------------------------------------------------ | -------------------------------------------- |
-| `fpf-sig-nr`                         | Signature tag      | FPF signs the newsroom's verification key                    | [Step 2][step 2]                             |
-| `nr-sig`                             | Signature tag      | Newsroom signs a journalist's verification key               | [Step 3.1][step 3.1]                         |
-| `j-sig-ltk`                          | Signature tag      | Journalist signs their long-term SD-APKE and fetching keys   | [Step 3.1][step 3.1]                         |
-| `j-sig-stk`                          | Signature tag      | Journalist signs a key bundle                                | [Step 3.2][step 3.2]                         |
-| `securedrop-source-v1`               | HKDF salt          | Derives the source's keys from the master key $mk$           | [Step 4][step 4]                             |
-| `sourcefetchkey`                     | HKDF `info`        | Source's fetching key $sk_S^{fetch}$                         | [Step 4][step 4]                             |
-| `sourceAPKEkey-dh`                   | HKDF `info`        | DH part of the source's SD-APKE key                          | [Step 4][step 4]                             |
-| `sourceAPKEkey-mlkem`                | HKDF `info`        | ML-KEM part of the source's SD-APKE key                      | [Step 4][step 4]                             |
-| `sourcePKEkey`                       | HKDF `info`        | Source's SD-PKE key $sk_S^{PKE}$                             | [Step 4][step 4]                             |
-| `SD-pskAPKE`                         | HPKE `psk_id`      | Identifies the [ML-KEM shared secret] used as the HPKE `psk` | [pskAPKE]                                    |
-| `securedrop-challenge-v1`            | HKDF salt          | Derives the key that encrypts a message ID in a challenge    | [Challenge encryption][challenge encryption] |
-| Newsroom ID                          | HKDF `info`        | Binds challenge keys to the newsroom (varies per newsroom)   | [Challenge encryption][challenge encryption] |
-| `securedrop-protocol-placeholder-v1` | Hash-to-group seed | Placeholder fetching key in journalist messages              | [Step 6][step 6]                             |
+| Value                                | Kind               | Purpose                                                                 | Specified in                                                        |
+| ------------------------------------ | ------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `fpf-sig-nr`                         | Signature tag      | FPF signs the newsroom's verification key and server ID                 | [Step 2][step 2]                                                    |
+| `fpf-sig-rot`                        | Signature tag      | FPF binds the previous and new newsroom key with the rotation end epoch | [Scheduled newsroom key rotation](#scheduled-newsroom-key-rotation) |
+| `nr-sig`                             | Signature tag      | Newsroom signs a journalist's verification key and status               | [Step 3.1][step 3.1]                                                |
+| `j-sig-ltk`                          | Signature tag      | Journalist signs their long-term SD-APKE and fetching keys              | [Step 3.1][step 3.1]                                                |
+| `j-sig-stk`                          | Signature tag      | Journalist signs a key bundle                                           | [Step 3.2][step 3.2]                                                |
+| `securedrop-source-v1`               | HKDF salt          | Derives the source's keys from the master key $mk$                      | [Step 4][step 4]                                                    |
+| `sourcefetchkey`                     | HKDF `info`        | Source's fetching key $sk_S^{fetch}$                                    | [Step 4][step 4]                                                    |
+| `sourceAPKEkey-dh`                   | HKDF `info`        | DH part of the source's SD-APKE key                                     | [Step 4][step 4]                                                    |
+| `sourceAPKEkey-mlkem`                | HKDF `info`        | ML-KEM part of the source's SD-APKE key                                 | [Step 4][step 4]                                                    |
+| `sourcePKEkey`                       | HKDF `info`        | Source's SD-PKE key $sk_S^{PKE}$                                        | [Step 4][step 4]                                                    |
+| `SD-pskAPKE`                         | HPKE `psk_id`      | Identifies the [ML-KEM shared secret] used as the HPKE `psk`            | [pskAPKE]                                                           |
+| `securedrop-challenge-v1`            | HKDF salt          | Derives the key that encrypts a message ID in a challenge               | [Challenge encryption][challenge encryption]                        |
+| `securedrop-nr-v1`                   | SHA-256 prefix     | Derives the newsroom ID                                                 | [Newsroom ID][newsroom id]                                          |
+| Newsroom ID                          | HKDF `info`        | Binds challenge keys to the newsroom (varies per newsroom)              | [Challenge encryption][challenge encryption]                        |
+| `securedrop-protocol-placeholder-v1` | Hash-to-group seed | Placeholder fetching key in journalist messages                         | [Step 6][step 6]                                                    |
 
 The placeholder seed is hashed with SHA-512 and mapped to a ristretto255 point,
-which journalists may use as the fetching key in the structured plaintext
+which journalists should use as the fetching key in the structured plaintext
 message (see [Step 6][step 6]).
 
 ## Changelog
