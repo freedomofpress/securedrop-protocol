@@ -37,9 +37,10 @@ consideration.
 
 - [Overview]
   - [Introduction]
-  - [API]
   - [Sequence diagram]
+- [API]
 - [Keys]
+  - [Objects]
   - [Key hierarchy]
   - [Key setup steps]
 - [Messaging protocol]
@@ -95,19 +96,6 @@ The choice of an unauthenticated API avoids a server-side "users" database.
 
 For further context, see Berra et al. (2026), ["The SecureDrop Protocol: End-to-End Encrypted Whistleblowing for All"][berra-2026] and our [research] page.
 
-### API
-
-The public API consists of four requests. All are unauthenticated and stateless.
-
-| Request                  | Sent by                    | Server response                                                                                    | Described in               |
-| ------------------------ | -------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------- |
-| `RequestKeys()`          | Sender, Receiver           | The [welcome bundle] (including the $roster$) and either signed key bundles $pks$ or `UNAVAILABLE` | [Step 4], [Step 5]         |
-| `SendMessage(C_S, X, Z)` | Sender, once per recipient | Stores the ciphertexts and message delivery hint, or rejects the submission                        | [Step 6]                   |
-| `RequestMessages()`      | Receiver                   | `MAX_MESSAGES` challenges $challs$                                                                 | [Step 7][message-fetching] |
-| `GetMessage(cid)`        | Receiver                   | The ciphertext tuple $C_S$ stored under message ID $cid$                                           | [Step 7][message-fetching] |
-
-The authenticated administrator and journalist APIs are described in [step 3.1], [step 3.2] and [step 3.3].
-
 ### Sequence diagram
 
 This diagram provides a high-level visual depiction of SecureDrop Protocol.
@@ -157,6 +145,19 @@ deactivate Source
 deactivate Journalist
 deactivate Server
 ```
+
+## API
+
+The public API consists of four requests. All are unauthenticated and stateless. Request and response [objects] are defined below.
+
+| Request                  | Sent by                    | Server response                                                             | Described in               |
+| ------------------------ | -------------------------- | --------------------------------------------------------------------------- | -------------------------- |
+| `RequestKeys()`          | Sender, Receiver           | (`WelcomeBundle`, `Roster`)                                                 | [Step 4], [Step 5]         |
+| `SendMessage(C_S, X, Z)` | Sender, once per recipient | Stores the ciphertexts and message delivery hint, or rejects the submission | [Step 6]                   |
+| `RequestMessages()`      | Receiver                   | `MAX_MESSAGES` challenges $challs$                                          | [Step 7][message-fetching] |
+| `GetMessage(cid)`        | Receiver                   | The ciphertext tuple $C_S$ stored under message ID $cid$                    | [Step 7][message-fetching] |
+
+The authenticated administrator and journalist APIs are described in [step 3.1], [step 3.2] and [step 3.3].
 
 ## Keys
 
@@ -209,6 +210,97 @@ Source keys:
 | $sk_S^{PKE}$   | $pk_S^{PKE}$   | Metadata | Permanent[^7] | X-Wing(X25519, ML-KEM-768)                    |           | [Key bundle] |
 
 [^6]: **TODO:** https://github.com/freedomofpress/securedrop-protocol/blob/a0252a8ee7a6e4051c65e4e0c06b63d6ce921110/docs/wip-protocol-0.3.md?plain=1#L87
+
+### Objects
+
+The common key objects are defined below.
+
+```
+opaque VerificationKey[32]; /* Ed25519 */
+opaque FetchPublicKey[32]; /* ristretto255 */
+opaque PKEPublicKey[1216]; /* SD-PKE: X-Wing */
+struct {
+  opaque dhakem[32];
+  opaque mlkem768[1184];
+} APKEPublicKey; /* SD-APKE */
+
+opaque Signature[64]; /* Ed25519 */
+
+uint32 Epoch;
+```
+
+#### Welcome bundle
+
+The newsroom instance's identity, FPF's endorsement over it, and optionally the newsroom rotation information.
+
+```
+struct {
+  VerificationKey vk;  /* vk_{NR}^{sig} */
+  Signature fpf_sig;  /* σ_FPF^NR */
+  optional<Rotation> rot;
+} WelcomeBundle;
+
+struct {
+  VerificationKey prev_vk;  /* vk_{NR,prev}^{sig} */
+  Epoch end; /* e_{end} */
+  Signature fpf_rot_sig;  /* σ_FPF^rot */
+} Rotation;
+```
+
+The specification uses the symbol $`wb`$.
+
+#### Roster
+
+The roster lists journalists currently or previously [enrolled][step 3.1] by the newsroom with their long-term keys, status, and, for only active journalists, their current signed [key bundle].
+
+```
+enum {
+  active(1),
+  expired(2),
+  revoked(3),
+  (255)
+} Status;
+
+struct {
+  VerificationKey vk; /* vk_J^{sig} */
+  FetchPublicKey fetch_pk; /* pk_J^{fetch} */
+  APKEPublicKey apke_pk; /* pk_J^{APKE} */
+  Status status; /* status_J */
+  Signature newsroom_sig; /* σ_NR^J */
+  Signature journalist_sig; /* σ_J */
+  optional<SignedKeyBundle> bundle; /* bundle_J */
+} RosterEntry;
+
+enum {
+  ok(0),
+  unavailable(1),
+  (255)
+} Availability;
+
+struct {
+  Availability availability;
+  RosterEntry entries<0..2^32-1>;
+} Roster;
+```
+
+If `availability` is `unavailable`, the server MUST omit the `bundle` from every `RosterEntry`.
+
+Enrolled journalists MUST be present in the roster with exactly one active entry. Expired (scheduled rotation or unenrollment) or revoked (lost or compromised) journalists MUST also be present for `MESSAGE_RETENTION` epochs after their last status change (see [config]). The server records the latest status change epoch for each entry; it is not serialized.
+
+In the specification, a roster entry is written as $`(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J, bundle_J)`$. Let $`roster_{active} \subseteq roster`$ be the set of entries where $`status_J = \texttt{active}`$.
+
+#### Signed key bundle
+
+A journalist's [key bundle] and epoch, signed under their long-term signing key.
+
+```
+struct {
+  Signature sig; /* σ_{J,i} */
+  APKEPublicKey apke_pk; /* pk_{J,i}^{APKE_E} */
+  PKEPublicKey pke_pk; /* pk_{J,i}^{PKE_E} */
+  Epoch epoch; /* e_{J,i} */
+} SignedKeyBundle; /* 64 + (32 + 1184) + 1216 + 4 = 2500 bytes */
+```
 
 ### Key setup steps
 
@@ -270,7 +362,7 @@ Then:
 |                                                                 | $`\sigma_{FPF}^{NR} \longleftarrow`$                 |                                                                                                                                   |
 
 The server MUST be deployed with the newsroom's verification key $vk_{NR}^{sig}$
-pinned. The server MUST publish the signature $\sigma_{FPF}^{NR}$.
+pinned. The server MUST include the signature $\sigma_{FPF}^{NR}$ in the [welcome bundle].
 
 ##### Address Binding
 
@@ -297,13 +389,13 @@ Rotation will change the [newsroom ID] $NR$, so sources will derive new keys. Af
 
 ###### Scheduled newsroom key rotation
 
-The newsroom provides FPF a rotation period length $`e_{rot} = \text{MESSAGE\_EXPIRY\_MEAN} + \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$, after which every message under the previous $NR$ will expire. FPF MUST verify that $`e_{rot} \leq \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ (see [config]) and then issue a rotation signature over the verification keys and an end epoch computed at time $t$ with $`e_{end} = \text{Epoch}(t) + e_{rot} + \text{ROTATION\_DEPLOY\_BUFFER}`$ (see [config]). The newsroom MUST begin serving the new key within $`\text{ROTATION\_DEPLOY\_BUFFER}`$ epochs of FPF issuing $\sigma_{FPF}^{rot}$. The rotation signature is computed with
+The newsroom provides FPF a rotation period length $`e_{rot} = \text{MESSAGE\_RETENTION}`$, after which every message under the previous $NR$ will expire. FPF MUST verify that $`e_{rot} \leq \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ (see [config]) and then issue a rotation signature over the verification keys and an end epoch computed at time $t$ with $`e_{end} = \text{Epoch}(t) + e_{rot} + \text{ROTATION\_DEPLOY\_BUFFER}`$ (see [config]). The newsroom MUST begin serving the new key within $`\text{ROTATION\_DEPLOY\_BUFFER}`$ epochs of FPF issuing $\sigma_{FPF}^{rot}$. The rotation signature is computed with
 
 $`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end})`$
 
 where $e_{end}$ is encoded per [epoch format].
 
-The newsroom SHOULD publish both verification keys, $e_{end}$, and $\sigma_{FPF}^{rot}$ until the end of epoch $e_{end}$ to allow source and message continuity. A rotation after a loss or compromise ends any rotation period; the server MUST stop publishing $vk_{NR,prev}^{sig}$ and $\sigma_{FPF}^{rot}$.
+The newsroom SHOULD include the `rotation` field in the [welcome bundle] until the end of epoch $e_{end}$ to allow source and message continuity. A rotation after a loss or compromise ends any rotation period; the server MUST not include the `rotation` field after.
 
 #### Protocol Step 3: Journalist setup
 
@@ -367,7 +459,7 @@ When receiving a signed key bundle for a journalist at time `t`, the server MUST
 
 If these conditions hold, the server stores the signed key bundle for the given epoch $`e`$. Signatures MUST be checked before the bundle epoch to ensure the server never acts on unauthenticated data. Only one journalist bundle for each epoch must be stored; storing multiple without deletion serves no additional benefit on forward secrecy. The server does not need to subtract `SKEW_nr` from the acceptable range's lower bound, since a bundle with an expired epoch will never be served. Servers MAY respond to journalists with a summary of which bundles were accepted.
 
-These keys are used by other participants to address messages to the journalist. A journalist MUST retain a short-lived keypair while messages encrypted to the key may still be stored on the server. This means that for a key valid in epoch `e`, forward secrecy requires deletion MUST occur when the current epoch $`\text{Epoch}(t)`$ satisfies $`\text{Epoch}(t) > e + \text{MESSAGE\_EXPIRY\_MEAN} + \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$ (see [config]).
+These keys are used by other participants to address messages to the journalist. A journalist MUST retain a short-lived keypair while messages encrypted to the key may still be stored on the server (for $`\text{MESSAGE\_RETENTION}`$ epochs) and MUST delete the keypair after for forward secrecy (see [config]).
 
 For each key bundle $i$:[^11]
 
@@ -422,7 +514,7 @@ All source keys are long-term, fully determined by the passphrase, and unlinkabl
 
 | Source                                                                                      |
 | ------------------------------------------------------------------------------------------- |
-| $`roster, \_ \gets \texttt{RequestKeys}()`$; verify per [step 5]                            |
+| $`wb, \_ \gets \texttt{RequestKeys}()`$; verify per [step 5]                                |
 | $`NR \gets \text{SHA-256}(\texttt{securedrop-nr-v1} \Vert vk_{NR}^{sig})`$                  |
 | $`mk \gets \text{BIP39.Entropy}(passphrase)`$                                               |
 | $`sk_S^{fetch} \gets \text{KDF}(mk, \texttt{sourcefetchkey} \Vert NR)`$                     |
@@ -631,29 +723,25 @@ the first sender.
 
 The server answers a sender's `RequestKeys` request with:
 
-1. The [welcome bundle], including the [roster].
-2. A valid short-lived [signed key bundle] for each journalist. See [Short-lived key exhaustion](./README.md#short-lived-key-exhaustion).
+1. The [welcome bundle].
+2. The [roster], including a valid short-lived [signed key bundle] for each active journalist. See [Short-lived key exhaustion](./README.md#short-lived-key-exhaustion).
 
 At time $`t`$, the server MUST only serve bundles whose epoch equals $`\text{Epoch}(t)`$. It SHOULD delete expired bundles whose epoch is less than $`\text{Epoch}(t)`$. It MAY serve the same bundle to multiple senders during its valid epoch.
 
-If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST respond with `UNAVAILABLE` in place of the signed key bundles in `RequestKeys`. It still serves the [welcome bundle], which receivers need in [step 7][message-fetching]. `UNAVAILABLE` is distinct from an empty set of key bundles, so a sender learns that the server is at capacity prior to composing a message, rather than having it rejected at submission time. A sender (source or journalist) who receives no key bundles SHOULD NOT submit a message.
+If the server's $database$ cannot store one message per active journalist in the [roster] without exceeding `MAX_MESSAGES`, the server MUST set `availability` to `unavailable` and omit all signed key bundles in each `RosterEntry` from `RequestKeys` (see [roster]). It still serves the [roster], which receivers need in [step 7][message-fetching]. A sender learns that the server is at capacity prior to composing a message, rather than having it rejected at submission time. A sender (source or journalist) who receives no key bundles SHOULD NOT submit a message.
 
-A sender MUST verify the welcome bundle and signed key bundles from the same response before use and MUST NOT combine a signed key bundle with a welcome bundle cached from an earlier response. It MUST verify the signatures on every roster entry, including those with expired or revoked status. It MUST abort if more than one roster entry has the same $vk_J^{sig}$. It MUST associate each
-signed key bundle with an _active_ journalist in the roster by $vk_J^{sig}$ and abort if
-any bundle maps to an expired or revoked entry or cannot be associated. The sender MUST validate that the epoch of the bundle is valid at the current time with its own configured allowable client `SKEW_c`. It MUST abort if more than one bundle is associated with the same active journalist `J`, which indicates server misbehavior.
-
-Let $roster$ be the [roster] containing the set of entries $(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)$. Let $roster_{active} \subseteq roster$ be the subset of active journalists where $status_J = \texttt{active}$.
+A sender MUST verify the welcome bundle and roster from the same response before use and MUST NOT combine either with one cached from an earlier response. It MUST verify according to [sender: verify keys](#sender-verify-keys). Aborts indicate server misbehavior.
 
 Given:
 
-|                                | Anyone                                                |
-| ------------------------------ | ----------------------------------------------------- |
-| Pinned in client               | $vk_{FPF}^{sig}$                                      |
-| Published by server            | $vk_{NR}^{sig}$, $\sigma_{FPF}^{NR}$                  |
-| Published by server (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
-| Computed by client             | $\text{server\_id}$                                   |
-| Computed by client             | $NR$                                                  |
-| Computed by client (optional)  | $NR_{prev}$                                           |
+|                               | Anyone                                                |
+| ----------------------------- | ----------------------------------------------------- |
+| Pinned in client              | $vk_{FPF}^{sig}$                                      |
+| From `RequestKeys`            | $vk_{NR}^{sig}$, $\sigma_{FPF}^{NR}$                  |
+| From `RequestKeys` (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
+| Computed by client            | $\text{server\_id}$                                   |
+| Computed by client            | $NR$                                                  |
+| Computed by client (optional) | $NR_{prev}$                                           |
 
 If more than one FPF verification key is pinned (see [FPF key rotation]), the
 check against $vk_{FPF}^{sig}$ below passes if it succeeds under any pinned key.
@@ -664,44 +752,44 @@ During a scheduled rotation, a client MUST also compute the previous newsroom ID
 
 Then at each party's current time `t`:
 
-| Sender                                             |                                   | Server                                             |
-| -------------------------------------------------- | --------------------------------- | -------------------------------------------------- |
-|                                                    | $\longrightarrow$ `RequestKeys()` |                                                    |
-|                                                    |                                   | [Select keys](#server-select-keys) $`roster, pks`$ |
-|                                                    | $`roster, pks \longleftarrow`$    |                                                    |
-| [Verify keys](#sender-verify-keys) $`roster, pks`$ |                                   |                                                    |
+| Sender                                            |                                   | Server                                            |
+| ------------------------------------------------- | --------------------------------- | ------------------------------------------------- |
+|                                                   | $\longrightarrow$ `RequestKeys()` |                                                   |
+|                                                   |                                   | [Select keys](#server-select-keys) $`wb, roster`$ |
+|                                                   | $`wb, roster \longleftarrow`$     |                                                   |
+| [Verify keys](#sender-verify-keys) $`wb, roster`$ |                                   |                                                   |
 
 ##### Server: select keys
 
 On `RequestKeys`, the server:
 
-1. $`roster \gets \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J)\}`$ for all $J$
-2. If $`\lvert database \rvert + \lvert roster_{active} \rvert \gt \text{MAX\_MESSAGES}`$: $`pks \gets \texttt{UNAVAILABLE}`$
-3. Else:
-   1. For all journalists $J$ with $vk_J^{sig} \in roster_{active}$, select the key bundle $i$ with epoch $`e = \text{Epoch}(t)`$ at random
-   2. $`pks \gets \{(vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i})\}`$ for all $J$[^10]
-4. Sends $`roster, pks`$ to the sender
+1. $`wb \gets (vk_{NR}^{sig}, \sigma_{FPF}^{NR}, rot)`$ where $rot = \bot$ outside a [newsroom key rotation](#newsroom-key-rotation)
+2. For all journalists $J$:
+   1. If $status_J = \texttt{active}$, set $bundle_J$ to the key bundle with epoch $`e = \text{Epoch}(t)`$ else $bundle_J \gets \bot$
+   2. $`roster.entries \gets roster.entries \cup \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J, bundle_J)\}`$[^10]
+3. If $`\lvert database \rvert + \lvert roster_{active} \rvert \gt \text{MAX\_MESSAGES}`$: sets $`roster.availability \gets \texttt{unavailable}`$ and $`bundle_J \gets \bot`$ for every entry
+4. Else sets $`roster.availability \gets \texttt{ok}`$
+5. Sends $`wb, roster`$ to the sender
 
-**Key unavailability**: If $`(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e = \text{Epoch}(t)), \sigma_{J,i}`$ is unavailable for $`J`$ at time $`t`$, $`J`$ is skipped (no "key of last resort" approach).
+**Key unavailability**: If $`bundle_J = (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e = \text{Epoch}(t)), \sigma_{J,i}`$ is unavailable for $`J`$ at time $`t`$, $`bundle_J \gets \bot`$ (no "key of last resort" approach).
 
 ##### Sender: verify keys
 
-On receiving $`roster, pks`$, the sender:
+On receiving $`wb, roster`$, the sender:
 
 1. If $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-nr} \Vert vk_{NR}^{sig} \Vert \text{server\_id}, \sigma_{FPF}^{NR}) = 0`$: abort
-2. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end}, \sigma_{FPF}^{rot}) = 0`$: abort
-3. If $`vk_{NR,prev}^{sig} \neq \bot`$ and $`\text{Epoch}(t - \text{SKEW}_c) > e_{end}`$: set $`vk_{NR,prev}^{sig} \gets \bot`$
-4. $`seen_{roster}, seen_{pks} \gets \emptyset`$
-5. $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J) \in roster`$:
+2. If $`wb.rot \neq \bot`$ and $`\text{SIG.Vfy}(vk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end}, \sigma_{FPF}^{rot}) = 0`$: abort
+3. If $`wb.rot \neq \bot`$ and $`\text{Epoch}(t - \text{SKEW}_c) > e_{end}`$: set $`vk_{NR,prev}^{sig} \gets \bot`$
+4. $`seen \gets \emptyset`$
+5. $`\forall (vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J, bundle_J) \in roster`$:
    1. If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort
    2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
-   3. If $`vk_J^{sig} \in seen_{roster}`$: abort. Else $`seen_{roster} \gets seen_{roster} \cup \{vk_J^{sig}\}`$
-6. If $`pks = \texttt{UNAVAILABLE}`$: return
-7. $`\forall (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i}) \in pks`$:
-   1. If $`vk_J^{sig} \notin roster_{active}`$: abort
-   2. If $`vk_J^{sig} \in seen_{pks}`$: abort. Else $`seen_{pks} \gets seen_{pks} \cup \{vk_J^{sig}\}`$
-   3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J,i}, \sigma_{J,i}) = 0`$: abort
-   4. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J,i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
+   3. If $`vk_J^{sig} \in seen`$: abort. Else $`seen \gets seen \cup \{vk_J^{sig}\}`$
+   4. If $`bundle_J \neq \bot`$:
+      1. If $`status_J \neq \texttt{active}`$ or $`roster.availability = \texttt{unavailable}`$: abort
+      2. Let $`(\sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i}) \gets bundle_J`$
+      3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J,i}, \sigma_{J,i}) = 0`$: abort
+      4. If $`\lnot(\text{Epoch}(t - \text{SKEW}_c) \le e_{J,i} \le \text{Epoch}(t + \text{SKEW}_c))`$: abort
 
 #### Protocol Step 6: Sender submits a message
 
@@ -709,8 +797,7 @@ On receiving $`roster, pks`$, the sender:
 
 For each recipient, a sender produces a message ciphertext (SD-APKE ciphertext), a metadata ciphertext (SD-PKE ciphertext), and a message delivery hint.
 
-A sender knows their own keys, the newsroom's verification key $vk_{NR}^{sig}$, the verified $roster$, and
-the $pks$ they previously [fetched] containing active journalists' short-lived keys. The short-lived $pks$ epoch MUST be valid at the time the sender submits the message.
+A sender knows their own keys, the newsroom's verification key $vk_{NR}^{sig}$, the verified $roster$ they previously [fetched] containing active journalists' short-lived keys. The epoch of the short-lived MUST be valid at the time the sender submits the message.
 
 The sender MUST use the current [newsroom id] $NR$ as the SD-APKE associated data.
 
@@ -759,7 +846,7 @@ The final message payload to the server includes: the message ciphertext, made u
 
 |                                                        | All senders         | Reply case     |
 | ------------------------------------------------------ | ------------------- | -------------- |
-| Published by server                                    | $vk_{NR}^{sig}$     |                |
+| From `RequestKeys`                                     | $vk_{NR}^{sig}$     |                |
 | Holds                                                  | $sk^{APKE}$         |                |
 |                                                        | $sk^{PKE}$          |                |
 |                                                        | $sk^{fetch}$        |                |
@@ -783,7 +870,7 @@ Then, for some message $m$, and $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{
 
 For message $m$, the sender:
 
-1. $`rcpts \gets \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch}) : (vk_J^{sig}, \sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, \_) \in pks, (vk_J^{sig}, pk_J^{fetch}, \_, \_, \_, \_) \in roster_{active} \}`$
+1. $`rcpts \gets \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch}) : (vk_J^{sig}, pk_J^{fetch}, \_, \_, \_, \_, bundle_J) \in roster_{active}, bundle_J \neq \bot \}`$
 2. **Reply case:** A journalist $J$ replaces their own entry, holding key bundle $i$, with the key bundle and fetching key of the source $R$ to whom they are replying:
    1. $`rcpts \gets rcpts \setminus \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch})\}`$
    2. $`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$
@@ -804,7 +891,7 @@ For message $m$, the sender:
 The server MUST reject a `SendMessage` submission if its $database$ has reached `MAX_MESSAGES` messages.
 
 > [!NOTE]
-> Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and returning $`pks = \texttt{UNAVAILABLE}`$ in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
+> Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and returning $`roster.status = \texttt{unavailable}`$ in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
 >
 > The check in [step 5][fetched] does not reserve capacity: senders who request keys concurrently may each be served key bundles when capacity is not available for all their messages. This may lead to a case
 > in which the server rejects the later submissions, possibly after storing only some of a sender's per-recipient ciphertexts.
@@ -855,8 +942,8 @@ the verified $roster$ they previously [fetched].
 
 |                                  | Source                                                                            | Journalist                  |
 | -------------------------------- | --------------------------------------------------------------------------------- | --------------------------- |
-| Published by server              | $vk_{NR}^{sig}$                                                                   | $vk_{NR}^{sig}$             |
-| Published by server (optional)   | $vk_{NR,prev}^{sig}$                                                              | $vk_{NR,prev}^{sig}$        |
+| From $wb$ ([fetched])            | $vk_{NR}^{sig}$                                                                   | $vk_{NR}^{sig}$             |
+| From $wb$ ([fetched]) (optional) | $vk_{NR,prev}^{sig}$                                                              | $vk_{NR,prev}^{sig}$        |
 | Holds                            | $pk_R^{APKE}$                                                                     | $pk_{R,i}^{APKE} \forall i$ |
 |                                  | $pk_R^{PKE}$                                                                      | $pk_{R,i}^{PKE} \forall i$  |
 |                                  | $pk_R^{fetch}$                                                                    | $pk_R^{fetch}$              |
@@ -928,8 +1015,8 @@ On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
    2. If $pt \neq \bot$: break
 5. If $pt = \bot$, jump to step 9.
 6. $`pk_S^{fetch} \Vert pk_S^{PKE} \Vert m \gets \text{Unpad}(pt)`$
-7. If $`\exists (\_, \_, pk_S^{APKE}, \texttt{revoked}, \_, \_) \in roster`$: discard message, jump to step 9
-8. If source: if $`(\_, \_, pk_S^{APKE}, \_, \_, \_) \notin roster`$, discard message, jump to step 9
+7. If $`\exists (\_, \_, pk_S^{APKE}, \texttt{revoked}, \_, \_, \_) \in roster`$: discard message, jump to step 9
+8. If source: if $`(\_, \_, pk_S^{APKE}, \_, \_, \_, \_) \notin roster`$, discard message, jump to step 9
 9. $`fetched \gets fetched \cup \{cid\}`$
 10. If $`\{(c, sk) \in tofetch : c \neq cid\} \neq \emptyset`$: repeat from `RequestMessages`
 
@@ -945,22 +1032,6 @@ Implementors MUST mitigate timing attacks via the API that could leak the number
 ### Message formats
 
 Implementors MUST implement robust message-parsing and are expected to gracefully handle malformed plaintext and ciphertext messages, both at the server and on the client.
-
-#### Roster entry format
-
-`VK_BYTES || JOURNALIST_FETCH_PUBKEY_BYTES || JOURNALIST_APKE_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_MLKEM_PUBKEY_BYTES || status || NR_SIGNATURE_BYTES || J_SIGNATURE_BYTES`
-
-where `status` is serialized as one byte: `0x01` active, `0x02` expired, `0x03` revoked. Other values MUST be rejected at parsing.
-
-Len: 32 + 32 + 32 + 1184 + 1 + 64 + 64 = 1409 bytes
-
-#### Signed key bundle format
-
-`SIGNATURE_BYTES || JOURNALIST_APKE_E_DHAKEM_PUBKEY_BYTES || JOURNALIST_APKE_E_MLKEM_PUBKEY_BYTES || JOURNALIST_SHORT_TERM_PKE_PUBKEY_BYTES || epoch`
-
-where `epoch` is serialized per [epoch format].
-
-Len: 64 + 32 + 1184 + 1216 + 4 = 2500 bytes
 
 #### Plaintext
 
@@ -1056,17 +1127,18 @@ The server ID is the ASCII encoding of the 62-character [v3 `onion_address`](htt
 
 The following values are part of the protocol configuration:
 
-| Variable                    | Value                 | Components                 | Description                                                                                                                                                                                                                                                                                                                                                                                 |
-| --------------------------- | --------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EPOCH`                     | `86400 sec` (1 day)   | server, source, journalist | The length, in seconds, of an epoch for which a bundle is valid.                                                                                                                                                                                                                                                                                                                            |
-| `REPLENISHMENT`             | `14 epochs` (2 weeks) | server, journalist         | The number of future epochs for which a journalist can upload a bundle.                                                                                                                                                                                                                                                                                                                     |
-| `SKEW_nr`                   | `300 sec` (5 minutes) | server                     | The length, in seconds, of allowable clock skew between server and journalist when accepting uploaded bundles.                                                                                                                                                                                                                                                                              |
-| `SKEW_c`                    | `3600 sec` (1 hour)   | source, journalist         | The length, in seconds, of allowable clock skew between a sender and server when checking bundle validity.                                                                                                                                                                                                                                                                                  |
-| `MAX_MESSAGES`              | `500`                 | server                     | The maximum number of messages the server can store, equal to the number of challenges the server sends to each party when they try to fetch messages.                                                                                                                                                                                                                                      |
-| `MESSAGE_EXPIRY_MEAN`       | `37 epochs`           | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
-| `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`          | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
-| `ENVELOPE_LEN`              | `100,000 bytes`       | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
-| `ROTATION_DEPLOY_BUFFER`    | `7 epochs`            | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
+| Variable                    | Value                                                            | Components                 | Description                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EPOCH`                     | `86400 sec` (1 day)                                              | server, source, journalist | The length, in seconds, of an epoch for which a bundle is valid.                                                                                                                                                                                                                                                                                                                            |
+| `REPLENISHMENT`             | `14 epochs` (2 weeks)                                            | server, journalist         | The number of future epochs for which a journalist can upload a bundle.                                                                                                                                                                                                                                                                                                                     |
+| `SKEW_nr`                   | `300 sec` (5 minutes)                                            | server                     | The length, in seconds, of allowable clock skew between server and journalist when accepting uploaded bundles.                                                                                                                                                                                                                                                                              |
+| `SKEW_c`                    | `3600 sec` (1 hour)                                              | source, journalist         | The length, in seconds, of allowable clock skew between a sender and server when checking bundle validity.                                                                                                                                                                                                                                                                                  |
+| `MAX_MESSAGES`              | `500`                                                            | server                     | The maximum number of messages the server can store, equal to the number of challenges the server sends to each party when they try to fetch messages.                                                                                                                                                                                                                                      |
+| `MESSAGE_EXPIRY_MEAN`       | `37 epochs`                                                      | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
+| `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`                                                     | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
+| `MESSAGE_RETENTION`         | `MESSAGE_EXPIRY_MEAN + MESSAGE_EXPIRY_HALF_WIDTH` (38–42 epochs) | server, journalist         | Derived. The maximum number of epochs that a message may be stored after submission.                                                                                                                                                                                                                                                                                                        |
+| `ENVELOPE_LEN`              | `100,000 bytes`                                                  | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
+| `ROTATION_DEPLOY_BUFFER`    | `7 epochs`                                                       | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
 
 The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source connections via Tor.
 
@@ -1133,24 +1205,6 @@ $c_2$ (`c2` in pseudocode): the ciphertext output by ML-KEM-768 encapsulation to
 ### ML-KEM shared secret
 
 $K_2$ (`K2` in pseudocode): the shared secret output by ML-KEM-768 encapsulation, together with the [ML-KEM ciphertext] $c_2$, in [SD-APKE `AuthEnc`][sd-apke-authenc]. The receiver recovers it by decapsulating $c_2$ with $sk_R^{PQ}$. It is passed to HPKE as the `psk` of `mode_auth_psk` and is never transmitted.
-
-### Roster
-
-The set of journalists currently or previously [enrolled][step 3.1] by the newsroom. Each
-entry includes the journalist's status (active, expired, or revoked), verification key, long-term public keys, and
-their signatures.
-
-Journalists who are currently enrolled MUST be present in the roster with exactly one active entry. Expired (scheduled rotation or unenrollment) or revoked (lost or compromised) journalists MUST also be present in the roster if their messages may still be stored on the server. For the expiration or revocation epoch `e`, this occurs when the current epoch `Epoch(t)` satisfies `Epoch(t) <= e + MESSAGE_EXPIRY_MEAN + MESSAGE_EXPIRY_HALF_WIDTH` (see [config]). The server records the epoch of each entry update to enforce roster retention.
-
-### Signed key bundle
-
-A journalist's [key bundle] and epoch, signed under their long-term signing key.
-
-### Welcome bundle
-
-The newsroom's verification key, FPF's signature over it, and the [roster].
-
-During a rotation period, this will also include the previous newsroom verification key, the end epoch $e_{end}$, and FPF's rotation signature $\sigma_{FPF}^{rot}$.
 
 ### X-Wing ciphertext
 
@@ -1340,6 +1394,7 @@ insertion order.
 [metadata ciphertext]: #metadata-ciphertext-sd-pke-ciphertext
 [newsroom id]: #newsroom-id
 [notation]: #notation
+[objects]: #objects
 [overview]: #overview
 [pskAPKE]: #pskapke-pre-shared-key-authenticated-pke
 [roster]: #roster
