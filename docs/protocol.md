@@ -389,7 +389,7 @@ Rotation will change the [newsroom ID] $NR$, so sources will derive new keys. Af
 
 ###### Scheduled newsroom key rotation
 
-The newsroom provides FPF a rotation period length $`e_{rot} = \text{MESSAGE\_RETENTION}`$, after which every message under the previous $NR$ will expire. FPF MUST verify that $`e_{rot} \leq \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ (see [config]) and then issue a rotation signature over the verification keys and an end epoch computed at time $t$ with $`e_{end} = \text{Epoch}(t) + e_{rot} + \text{ROTATION\_DEPLOY\_BUFFER}`$ (see [config]). The newsroom MUST begin serving the new key within $`\text{ROTATION\_DEPLOY\_BUFFER}`$ epochs of FPF issuing $\sigma_{FPF}^{rot}$. The rotation signature is computed with
+The newsroom provides FPF a rotation period length $`e_{rot} = \text{MESSAGE\_RETENTION}`$, after which every message under the previous $NR$ will expire. FPF MUST verify that $`e_{rot} \leq \text{MESSAGE\_EXPIRY\_MEAN} + 5`$ and then issue a rotation signature over the verification keys and an end epoch computed at time $t$ with $`e_{end} = \text{Epoch}(t) + e_{rot} + \text{ROTATION\_DEPLOY\_BUFFER}`$ (see [config]). The newsroom MUST begin serving the new key within $`\text{ROTATION\_DEPLOY\_BUFFER}`$ epochs of FPF issuing $\sigma_{FPF}^{rot}$. The rotation signature is computed with
 
 $`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end})`$
 
@@ -739,14 +739,14 @@ Given:
 | Pinned in client              | $vk_{FPF}^{sig}$                                      |
 | From `RequestKeys`            | $vk_{NR}^{sig}$, $\sigma_{FPF}^{NR}$                  |
 | From `RequestKeys` (optional) | $vk_{NR,prev}^{sig}$, $e_{end}$, $\sigma_{FPF}^{rot}$ |
-| Computed by client            | $\text{server\_id}$                                   |
+| Computed by client            | $`\text{server\_id}`$                                 |
 | Computed by client            | $NR$                                                  |
 | Computed by client (optional) | $NR_{prev}$                                           |
 
 If more than one FPF verification key is pinned (see [FPF key rotation]), the
 check against $vk_{FPF}^{sig}$ below passes if it succeeds under any pinned key.
 
-The client computes $\text{server\_id}$ from the host it connects to and computes $NR$ from the verified $vk_{NR}^{sig}$. It MUST NOT accept a $\text{server\_id}$ or $NR$ from the server.
+The client computes $`\text{server\_id}`$ from the host it connects to and computes $NR$ from the verified $vk_{NR}^{sig}$. It MUST NOT accept a $`\text{server\_id}`$ or $NR$ from the server.
 
 During a scheduled rotation, a client MUST also compute the previous newsroom ID $NR_{prev}$ after verifying $\sigma_{FPF}^{rot}$ and $e_{end}$. This is only used to derive old source keys and for trial ciphertext decryption.
 
