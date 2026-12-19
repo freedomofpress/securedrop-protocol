@@ -239,7 +239,7 @@ The newsroom instance's identity, FPF's endorsement over it, and optionally the 
 struct {
   VerificationKey vk;  /* vk_{NR}^{sig} */
   Signature fpf_sig;  /* σ_FPF^NR */
-  optional<Rotation> rot;
+  optional<Rotation> rot; /* optional<T> is defined in "Message Formats" */
 } WelcomeBundle;
 
 struct {
@@ -269,7 +269,7 @@ struct {
   JournalistStatus status; /* status_J */
   Signature newsroom_sig; /* σ_NR^J */
   Signature journalist_sig; /* σ_J */
-  optional<SignedKeyBundle> bundle; /* bundle_J */
+  optional<SignedKeyBundle> bundle; /* bundle_J; optional<T> is defined in "Message Formats" */
 } RosterEntry;
 
 enum {
@@ -393,7 +393,7 @@ The newsroom provides FPF a rotation period length $`e_{rot} = \text{MESSAGE\_RE
 
 $`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Vert vk_{NR,prev}^{sig} \Vert vk_{NR}^{sig} \Vert e_{end})`$
 
-where $e_{end}$ is encoded per [epoch format].
+where $e_{end}$ is encoded as an [`Epoch`][objects].
 
 The newsroom SHOULD include the `rotation` field in the [welcome bundle] until the end of epoch $e_{end}$ to allow source and message continuity. A rotation after a loss or compromise ends any rotation period; the server MUST not include the `rotation` field after.
 
@@ -818,7 +818,7 @@ The [ML-KEM shared secret] itself provides receiver authentication, but not send
 The SD-APKE ciphertext carries a [structured plaintext message][message formats].
 Sources MUST include their long-term fetching and SD-PKE public keys in this plaintext in order to receive replies, since otherwise recipients cannot know all public key material required to reply to them.
 Since recipients always retrieve fresh public keys before responding to a journalist, long-term keys included by journalists inside the structured plaintext message are ignored by recipients during decryption. Journalists SHOULD therefore include placeholder values, including a non-identity fetching key generated using the hash-to-group seed `securedrop-protocol-placeholder-v1` (see [domain separators]).
-Journalists MUST always produce both the same size SD-APKE ciphertext (see [ciphertext](#ciphertext)) and the same size structured plaintext message as sources.
+Journalists MUST always produce both the same size SD-APKE ciphertext (see [ciphertext](#apke-message-ciphertext)) and the same size structured plaintext message as sources.
 
 **One-time drop mode extension**: An extension implementation MAY omit the sender's fetching and SD-PKE keys from the plaintext message, offering improved deniability (no possibility for pending ciphertexts) but forgoing the sender's ability to receive replies.
 If this mode is implemented, the structured plaintext message length, or the ciphertext length, MUST NOT be shorter than a plaintext or ciphertext that includes reply keys.
@@ -1031,32 +1031,75 @@ Implementors MUST mitigate timing attacks via the API that could leak the number
 
 ### Message formats
 
+The following wire formats are specified in [TLS presentation language][RFC 9846 §3]. Per [§3.1][RFC 9846 §3.1], multi-byte values are big-endian.
+
 Implementors MUST implement robust message-parsing and are expected to gracefully handle malformed plaintext and ciphertext messages, both at the server and on the client. In particular, the formats defined here are complete and MUST be parsed strictly. For example, unless otherwise specified, undefined enum values MUST be rejected.
 
-#### Plaintext
+#### Conventions
+
+In addition to the key, signature, and epoch types defined in the
+["Objects"][objects] section, the following constants and types are useful to
+define once, to avoid confusing or circular references at the format level.
+
+```
+ENVELOPE_LEN = 100_000 /* per "Config" */
+PT_LEN = ENVELOPE_LEN - 3552 /* APKE/PKE overhead + ristretto points X and Z */
+MAX_CONTENT_LEN = PT_LEN - 4 /* length prefix */
+MAX_MESSAGE_LEN = MAX_CONTENT_LEN - 1248 /* SenderKeys prefix */
+
+opaque MLKEM768Ciphertext[1088];
+opaque XWingCiphertext[1120];
+
+opaque AEADTag[16];
+opaque MessageId[16];
+opaque RistrettoPoint[32];
+```
+
+**Optional values** follow [RFC 9420 §2.1.1]:
+
+> An optional value is encoded with a presence-signaling octet, followed by the
+> value itself if present. When decoding, a presence octet with a value other than
+> 0 or 1 MUST be rejected as malformed.
+
+```
+struct {
+  uint8 present;
+  select (present) {
+    case 0: struct{};
+    case 1: T value;
+  };
+} optional<T>;
+```
+
+**`len(type)`** denotes the length in bytes of `type`. For example, `len(AEADTag) = 16`.
+
+#### Plaintexts
 
 ##### SD-APKE (message) plaintext
 
 <!-- FIXME: protocol versioning?; https://github.com/freedomofpress/securedrop-protocol/issues/228 -->
 
-`u32_be(len(content)) || content || 0x00...`
+```
+struct {
+  FetchPublicKey fetch_pk;
+  PKEPublicKey pke_pk;
+} SenderKeys;
 
-where `u32_be(len(content))` is the 4-byte unsigned big-endian length prefix. Allowable values range from 1248 to `PT_LEN - 4`, see below and [Encrypted envelope](#encrypted-envelope-message-payload).
+struct {
+  SenderKeys sender_keys;
+  opaque padded_body[MAX_MESSAGE_LEN];
+} MessageContent;
 
-The `content` is structured as
+struct {
+  uint32 content_len;  /* where len(SenderKeys) ≤ content_len ≤ MAX_CONTENT_LEN */
+  MessageContent content;
+} MessagePlaintext;
+```
 
-`SENDER_FETCH_PUBKEY_BYTES || SENDER_PKE_PUBKEY_BYTES || structured_message_bytes`
+After successful parsing and decryption of the [SD-APKE ciphertext](#apke-message-ciphertext), the recipient MUST check that the messages are properly length prefixed and zero-padded:
 
-Content len: 32 bytes + 1216 bytes + len(structured_message)
-
-= structured message size + 1248.
-
-With the value of `ENVELOPE_LEN = 100,000  bytes` from [config](#config) and the equality `PT_LEN = ENVELOPE_LEN - 3552` from [Encrypted envelope](#encrypted-envelope-message-payload), the maximum length of the structured message is `(ENVELOPE_LEN - 3552) - 4 - 1248 = 95,196 bytes`.
-
-After successful parsing and decryption of the [SD-APKE ciphertext](#ciphertext), the receipient MUST check that the messages are properly length prefixed and zero-padded:
-
-1. Check that the 4-byte length prefix is in the allowed range.
-2. Calculate the padding offset ($`4 + len(content)`$) and check that all subsequent values are zero.
+1. Check that `content_len` is in the allowed range.
+2. Calculate the padding offset (`4 + content_len`) and check that all subsequent bytes of the `MessagePlaintext` are zero.
 
 If either step fails, the recipient MUST discard the plaintext.
 
@@ -1064,60 +1107,73 @@ If either step fails, the recipient MUST discard the plaintext.
 
 <!-- FIXME: protocol versioning? -->
 
-`SENDER_LONG_TERM_SD_APKE_DHAKEM_PUBKEY_BYTES || SENDER_LONG_TERM_SD_APKE_MLKEM768_PUBKEY_BYTES`
+```
+struct {
+  APKEPublicKey sender_apke_pk;
+} MetadataPlaintext;
+```
 
-Len: 32 + 1184 = 1216 bytes
+#### Ciphertexts
 
-#### Ciphertext
+##### APKE (message) ciphertext
 
 Encrypting the SD-APKE (message) plaintext yields the [ML-KEM ciphertext] `c2`, the [DH-AKEM encapsulated key] `c1`, and the [AEAD ciphertext] `cp`:
 
-`CT_APKE` = `c2 || c1 || cp`
+```
+struct {
+  MLKEM768Ciphertext c2;
+  DHAKEMPublicKey c1;
+  opaque cp[PT_LEN + len(AEADTag)];
+} MessageCiphertext;
+```
 
-Len: 1088 + 32 + (PT_LEN + AEAD_TAG_LEN) = 1120 + (PT_LEN + 16)
-
-= PT_LEN + 1136
+##### PKE (metadata) ciphertext
 
 Encrypting the SD-PKE (metadata) plaintext yields the [X-Wing ciphertext] `c` and the [AEAD ciphertext] `cp`:
 
-`CT_PKE` = `c || cp`
-
-Len: XWING_CT_LEN + (DHAKEM_PK_LEN + MLKEM768_PK_LEN + AEAD_TAG_LEN) = 1120 + 32 + 1184 + 16
-
-= 2352
+```
+struct {
+  XWingCiphertext c;
+  opaque cp[len(MetadataPlaintext) + len(AEADTag)];
+} MetadataCiphertext;
+```
 
 #### Encrypted envelope (message payload)
 
-`encrypted_envelope` = `X || Z || CT_APKE || CT_PKE` = (ephemeral pk || dh(ephemeral pk, receiver fetch pk) || CT_APKE || CT_PKE)
-
-Len: 32 + 32 + (PT_LEN + 1136) + 2352
-
-= PT_LEN + 3552
-
-The length of the encrypted envelope is fixed to a size of `ENVELOPE_LEN` (see [config](#config)). With that value, `SD-APKE` plaintext size is `ENVELOPE_LEN - 3552`.
+```
+struct {
+  MessageCiphertext message_ct;
+  MetadataCiphertext metadata_ct;
+  RistrettoPoint X;
+  RistrettoPoint Z;
+} EncryptedEnvelope;
+```
 
 #### Message storage on server
 
 Message tuples:
 
-`(id_k, encrypted_envelope, X, Z, e_{exp})` (`server_generated_uuid, encrypted_envelope, ephemeral_pk, dh_share, server_generated_fuzzy_expiry_epoch`)
-
-Len: [16, len(`encrypted_envelope`), 32, 32, 4 ] per row; server pads to fixed number of messages (rows)
+```
+struct {
+  MessageId id_k;
+  EncryptedEnvelope envelope;
+  Epoch expiry_epoch;  /* not yet implemented */
+} StoredMessage;
+```
 
 #### Challenge format
 
-$`(eid_k, Q_k)`$ <!-- mgdh, dh(mgdh, receiver fetch) --> (`encrypted_uuid, message_challenge_3party`)
+```
+struct {
+  opaque id[len(MessageId)];  /* ChaCha20-Poly1305 encryption of the message ID */
+  AEADTag tag;
+} Eid_k;
 
-where
-
-- `eid_k` is the ChaCha20-Poly1305 encryption of the 16-byte message ID with its 16-byte auth tag
-- `Q_k` is a 32-byte Ristretto255 group element
-
-Len: 16 + 16 + 32 = 64 bytes * n challenges; server pads to fixed number of challenges
-
-#### Epoch format
-
-All epoch values are serialized as unsigned 4 byte integers in big-endian.
+struct {
+  Eid_k eid_k;
+  RistrettoPoint Q_k;
+} Challenge;
+```
 
 #### Server ID
 
@@ -1373,7 +1429,6 @@ insertion order.
 [decrypted]: #protocol-step-7-receiver-fetches-and-decrypts-messages
 [domain separators]: #domain-separators
 [draft-pki]: ./draft-pki.md
-[epoch format]: #epoch-format
 [fetched]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
 [fetch and decrypt flow]: #fetch-and-decrypt-flow
 [fpf key rotation]: #fpf-key-rotation
@@ -1450,5 +1505,8 @@ insertion order.
 [RFC 9180 §9.1.1]: https://datatracker.ietf.org/doc/html/rfc9180#section-9.1.1
 [RFC 9180 §9.9]: https://datatracker.ietf.org/doc/html/rfc9180#name-metadata-protection
 [RFC 9496]: https://datatracker.ietf.org/doc/html/rfc9496
+[RFC 9846 §3]: https://datatracker.ietf.org/doc/html/rfc9846#name-presentation-language
+[RFC 9846 §3.1]: https://datatracker.ietf.org/doc/html/rfc9846#name-basic-block-size
+[RFC 9420 §2.1.1]: https://datatracker.ietf.org/doc/html/rfc9420#name-optional-value
 [semantic versioning]: https://semver.org
 [v0.1-config]: https://github.com/freedomofpress/securedrop-protocol/blob/d512528f42760f7ccb5205291ba11a377333cc0e/README.md?plain=1#L29
