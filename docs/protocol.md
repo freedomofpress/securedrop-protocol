@@ -151,12 +151,12 @@ deactivate Server
 
 The public API consists of four requests. All are unauthenticated and stateless. Request and response [objects] are defined below.
 
-| Request                  | Sent by                    | Server response                                                             | Described in               |
-| ------------------------ | -------------------------- | --------------------------------------------------------------------------- | -------------------------- |
-| `RequestKeys()`          | Sender, Receiver           | (`WelcomeBundle` and `Roster`)                                              | [Step 4], [Step 5]         |
-| `SendMessage(C_S, X, Z)` | Sender, once per recipient | Stores the ciphertexts and message delivery hint, or rejects the submission | [Step 6]                   |
-| `RequestMessages()`      | Receiver                   | `MAX_MESSAGES` challenges $challs$                                          | [Step 7][message-fetching] |
-| `GetMessage(cid)`        | Receiver                   | The ciphertext tuple $C_S$ stored under message ID $cid$                    | [Step 7][message-fetching] |
+| Request                  | Sent by                    | Server response                                                                 | Described in               |
+| ------------------------ | -------------------------- | ------------------------------------------------------------------------------- | -------------------------- |
+| `RequestKeys()`          | Sender, Receiver           | (`WelcomeBundle` and `Roster`)                                                  | [Step 4], [Step 5]         |
+| `SendMessage(C_S, X, Z)` | Sender, once per recipient | Stores the [encrypted envelope], or rejects the submission                      | [Step 6]                   |
+| `RequestMessages()`      | Receiver                   | `MAX_MESSAGES` challenges $challs$                                              | [Step 7][message-fetching] |
+| `GetMessage(cid)`        | Receiver                   | The ciphertexts $C_S$ of the [encrypted envelope] stored under message ID $cid$ | [Step 7][message-fetching] |
 
 The authenticated administrator and journalist APIs are described in [step 3.1], [step 3.2] and [step 3.3].
 
@@ -659,7 +659,7 @@ Implementors SHOULD provide a verification mechanism establishing a link between
 
 `info`: During message encryption, the sender supplies `pkR_fetch` (recipient's fetch public key) as `info_incl` to the `AuthEnc` wrapper function. The final `info` parameter passed to `HPKE.SealAuthPSK` concatenates: `c2` (the [ML-KEM ciphertext]); `pkS` (sender's SD-APKE public key); and `pkR_fetch`.
 
-During decryption, the receiver reconstructs the `info` parameter using: `c2` (transmitted in encrypted message payload); `pkS` (by decrypting the [metadata ciphertext]), and `pkR_fetch` (not transmitted, receiver knows their own key).[^17]
+During decryption, the receiver reconstructs the `info` parameter using: `c2` (transmitted in the [encrypted envelope]); `pkS` (by decrypting the [metadata ciphertext]), and `pkR_fetch` (not transmitted, receiver knows their own key).[^17]
 
 Conformant implementations of HPKE pass the `info` parameter to [`KeySchedule()`][RFC 9180 §5.1] and `ad` as Associated Data to the underlying AEAD, but do not transmit either with the ciphertext.
 This is a requirement, since `info` includes cleartext public keys, which are identifying.
@@ -674,7 +674,7 @@ Future changes to these parameters MUST be evaluated with respect to [HPKE's spe
 | Sender $pk_S^{PKE}$, sender $pk_S^{fetch}$ | Attach to receive replies                                     | Inside the [message ciphertext] (authenticated)                                                            | Transmitted inside the PQ/T authenticated [message ciphertext] | Key-swapping                               |
 | Sender $pk_S^{APKE}$                       | Sender authentication                                         | Inside the [metadata ciphertext] (SD-APKE.DH-AKEM via underlying AEAD, SD-APKE.MLKEM **unauthenticated.**) | **Commit to in `info`**                                        | Forged sender                              |
 | Receiver fetch pubkey                      | Send to intended recipient                                    | Not transmitted, but DH share used in message hint                                                         | **Commit to in `info`**                                        | Ciphertext relay/hint swap by impersonator |
-| [ML-KEM ciphertext] (`c2`)                 | Receiver runs `Decap()` to recover the [ML-KEM shared secret] | Transmitted in message envelope (unauthenticated)                                                          | **Commit to in `info`**                                        | [Re-encaps attacks][re-encaps]             |
+| [ML-KEM ciphertext] (`c2`)                 | Receiver runs `Decap()` to recover the [ML-KEM shared secret] | Transmitted in the [encrypted envelope] (unauthenticated)                                                  | **Commit to in `info`**                                        | [Re-encaps attacks][re-encaps]             |
 | Newsroom ID $NR$                           | Bind to the newsroom instance                                 | Not transmitted, computed from $vk_{NR}^{sig}$                                                             | **Pass as AEAD `ad`**                                          | Cross-instance ciphertext replay           |
 
 > [!NOTE]
@@ -847,12 +847,12 @@ The [metadata ciphertext] MUST provide hybrid post-quantum/traditional confident
 The sender also computes a hint from the recipient's fetching key: a fresh
 ephemeral DH public key $X = g^x$ and a Diffie–Hellman share $Z =
 (pk_R^{fetch})^x$. This lets the recipient privately scan for their messages in
-step 7 without disclosing their identity to the server. The server stores the two
-ciphertexts and hint under a randomly generated message ID.
+step 7 without disclosing their identity to the server. The server stores the
+[encrypted envelope] under a randomly generated message ID.
 
 The server MUST reject a `SendMessage` submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
 
-The final message payload to the server includes: the [message ciphertext] $ct^{APKE}$, made up of the [DH-AKEM encapsulated key] $c_1$, its [AEAD ciphertext] $c'$, and the [ML-KEM ciphertext] $c_2$; the [metadata ciphertext] $ct^{PKE}$, made up of the [X-Wing ciphertext] $c$ and its [AEAD ciphertext] $c'$; and the two components of the message delivery hint.
+The [encrypted envelope] $(C_S, X, Z)$ sent to the server includes: the [message ciphertext] $ct^{APKE}$, made up of the [DH-AKEM encapsulated key] $c_1$, its [AEAD ciphertext] $c'$, and the [ML-KEM ciphertext] $c_2$; the [metadata ciphertext] $ct^{PKE}$, made up of the [X-Wing ciphertext] $c$ and its [AEAD ciphertext] $c'$; and the two components of the message delivery hint.
 
 |                                                        | All senders         | Reply case     |
 | ------------------------------------------------------ | ------------------- | -------------- |
@@ -905,7 +905,7 @@ The server MUST reject a `SendMessage` submission if its $database$ has reached 
 > in which the server rejects the later submissions, possibly after storing only some of a sender's per-recipient ciphertexts.
 > This is accepted because concurrent submissions near `MAX_MESSAGES` are expected to be rare, the sender learns of the rejection, and storing messages beyond `MAX_MESSAGES` would leave them unable to be returned in the fixed-size response in [step 7][message-fetching].
 
-Upon receipt of the [message ciphertext], [metadata ciphertext], and message delivery hint, the server MUST generate:
+Upon receipt of the [encrypted envelope], the server MUST generate:
 
 - A message ID uniformly at random
 - An expiry epoch for fuzzy deletion
@@ -1201,7 +1201,7 @@ The following values are part of the protocol configuration:
 | `MESSAGE_EXPIRY_MEAN`       | `35 epochs`                                                      | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`                                                     | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
 | `MESSAGE_RETENTION`         | `MESSAGE_EXPIRY_MEAN + MESSAGE_EXPIRY_HALF_WIDTH` (38–42 epochs) | server, journalist         | Derived. The maximum number of epochs that a message may be stored after submission.                                                                                                                                                                                                                                                                                                        |
-| `ENVELOPE_LEN`              | `100,000 bytes`                                                  | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the [metadata ciphertext], the [message ciphertext], and fetch hints.                                                                                                                                                                                                                                                    |
+| `ENVELOPE_LEN`              | `100,000 bytes`                                                  | source, journalist, server | The fixed size of an [encrypted envelope], holding the [metadata ciphertext], the [message ciphertext], and fetch hints.                                                                                                                                                                                                                                                                    |
 | `ROTATION_DEPLOY_BUFFER`    | `7 epochs`                                                       | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
 
 The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source connections via Tor.
@@ -1249,6 +1249,10 @@ $c'$ (`cp` in pseudocode): the output of HPKE's AEAD encryption of a plaintext, 
 ### DH-AKEM encapsulated key
 
 $c_1$ (`c1` in pseudocode): the output of DH-AKEM encapsulation in [SD-APKE `AuthEnc`][sd-apke-authenc]. It is a one-time X25519 public key generated for this encapsulation, which the receiver combines with $sk_R^{AKEM}$ and the sender's $pk_S^{AKEM}$ to recover the DH-AKEM shared secret. It is sent as part of the [message ciphertext].
+
+### Encrypted envelope
+
+$(C_S, X, Z)$ (`EncryptedEnvelope` in the [wire format](#encrypted-envelope-message-payload)): the encrypted envelope is what a sender submits to the server with `SendMessage` in [step 6], once per recipient. It is made up of the ciphertexts $C_S = (ct^{APKE}, ct^{PKE})$, that is, the [message ciphertext] and the [metadata ciphertext], and the two components $X$ and $Z$ of the message delivery hint. Its length is fixed to `ENVELOPE_LEN` (see [config]).
 
 ### Key bundle
 
@@ -1469,6 +1473,7 @@ insertion order.
 [dh-akem encapsulated key]: #dh-akem-encapsulated-key
 [decrypted]: #protocol-step-7-receiver-fetches-and-decrypts-messages
 [domain separators]: #domain-separators
+[encrypted envelope]: #encrypted-envelope
 [draft-pki]: ./draft-pki.md
 [fetched]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
 [fetch and decrypt flow]: #fetch-and-decrypt-flow
