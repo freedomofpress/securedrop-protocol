@@ -673,7 +673,7 @@ Future changes to these parameters MUST be evaluated with respect to [HPKE's spe
 | ------------------------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------ |
 | Sender $pk_S^{PKE}$, sender $pk_S^{fetch}$ | Attach to receive replies                                     | Inside the [message ciphertext] (authenticated)                                                            | Transmitted inside the PQ/T authenticated [message ciphertext] | Key-swapping                               |
 | Sender $pk_S^{APKE}$                       | Sender authentication                                         | Inside the [metadata ciphertext] (SD-APKE.DH-AKEM via underlying AEAD, SD-APKE.MLKEM **unauthenticated.**) | **Commit to in `info`**                                        | Forged sender                              |
-| Receiver fetch pubkey                      | Send to intended recipient                                    | Not transmitted, but DH share used in message hint                                                         | **Commit to in `info`**                                        | Ciphertext relay/hint swap by impersonator |
+| Receiver fetch pubkey                      | Send to intended recipient                                    | Not transmitted, but used to compute $Z$ in the [message delivery hint]                                    | **Commit to in `info`**                                        | Ciphertext relay/hint swap by impersonator |
 | [ML-KEM ciphertext] (`c2`)                 | Receiver runs `Decap()` to recover the [ML-KEM shared secret] | Transmitted in the [encrypted envelope] (unauthenticated)                                                  | **Commit to in `info`**                                        | [Re-encaps attacks][re-encaps]             |
 | Newsroom ID $NR$                           | Bind to the newsroom instance                                 | Not transmitted, computed from $vk_{NR}^{sig}$                                                             | **Pass as AEAD `ad`**                                          | Cross-instance ciphertext replay           |
 
@@ -805,7 +805,7 @@ On receiving $`wb, roster`$, the sender:
 
 <!-- Figure 3(c) as of b1e4d41 -->
 
-For each recipient, a sender produces a [message ciphertext], a [metadata ciphertext], and a message delivery hint.
+For each recipient, a sender produces a [message ciphertext], a [metadata ciphertext], and a [message delivery hint].
 
 A sender knows their own keys, the newsroom's verification key $vk_{NR}^{sig}$, the verified $roster$ they previously [fetched] containing active journalists' short-lived keys. The epoch of the short-lived MUST be valid at the time the sender submits the message.
 
@@ -844,7 +844,7 @@ The [metadata ciphertext] MUST provide hybrid post-quantum/traditional confident
 
 ##### Message delivery hint
 
-The sender also computes a hint from the recipient's fetching key: a fresh
+The sender also computes a [message delivery hint] $(X, Z)$ from the recipient's fetching key: a fresh
 ephemeral DH public key $X = g^x$ and a Diffie–Hellman share $Z =
 (pk_R^{fetch})^x$. This lets the recipient privately scan for their messages in
 step 7 without disclosing their identity to the server. The server stores the
@@ -852,7 +852,7 @@ step 7 without disclosing their identity to the server. The server stores the
 
 The server MUST reject a `SendMessage` submission if $X$ or $Z$ is the identity element: otherwise, any recipient could open the resulting challenge, allowing broadcast messages.
 
-The [encrypted envelope] $(C_S, X, Z)$ sent to the server includes: the [message ciphertext] $ct^{APKE}$, made up of the [DH-AKEM encapsulated key] $c_1$, its [AEAD ciphertext] $c'$, and the [ML-KEM ciphertext] $c_2$; the [metadata ciphertext] $ct^{PKE}$, made up of the [X-Wing ciphertext] $c$ and its [AEAD ciphertext] $c'$; and the two components of the message delivery hint.
+The [encrypted envelope] $(C_S, X, Z)$ sent to the server includes: the [message ciphertext] $ct^{APKE}$, made up of the [DH-AKEM encapsulated key] $c_1$, its [AEAD ciphertext] $c'$, and the [ML-KEM ciphertext] $c_2$; the [metadata ciphertext] $ct^{PKE}$, made up of the [X-Wing ciphertext] $c$ and its [AEAD ciphertext] $c'$; and the [message delivery hint] $(X, Z)$.
 
 |                                                        | All senders         | Reply case     |
 | ------------------------------------------------------ | ------------------- | -------------- |
@@ -924,7 +924,7 @@ On $`\texttt{SendMessage}(C_S, X, Z)`$ with $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}
 
 <!-- Figure 3(d) as of b1e4d41 -->
 
-The server will run a challenge-response protocol using the hint generated by the sender on message submission. This ensures that
+The server will run a challenge-response protocol using the [message delivery hint] generated by the sender on message submission. This ensures that
 
 - An external adversary does not obtain ciphertexts that may leak message content on future user compromise by only delivering ciphertexts to their intended recipients (with high probability).
 - An honest server does not learn which client a message was intended for (unlinkability) by preventing an association between a recipient's public key and the ciphertext on the server.
@@ -934,14 +934,14 @@ The server will run a challenge-response protocol using the hint generated by th
 
 Challenge encryption protects each message ID using a symmetric key derived from a domain-separated KDF instantiated as [HKDF-SHA256][RFC 5869] with
 
-- The canonical ristretto255 encoding of the shared three party DH secret constructed from the message’s delivery hint and a fresh per-message DH share as the input key material
+- The canonical ristretto255 encoding of the shared three party DH secret constructed from the [message delivery hint] and a fresh per-message DH share as the input key material
 - The fixed ASCII application-specific salt `securedrop-challenge-v1` as the `salt` parameter
 - The [newsroom id] at the `info` parameter
 - An output length `n` for the underlying AEAD keying material
 
 The server uses the KDF derived key to encrypt the message ID with AEAD, and sets the resulting ciphertext data as `eid_k`.
 
-The server returns a fixed number of challenge pairs with the encryption ID and DH share `(eid_k, Q_k)`. If fewer messages are available, the server generates decoy challenge pairs up to `MAX_MESSAGES` to ensure that the response size does not reveal how many messages are stored on the server. Decoy challenge pairs are computed like real challenge pairs from an all zero message ID and fake challenge hints so that real and decoys are indistinguishable to clients and take the same time to compute. The fake challenge hints MUST be generated independently using a CSPRNG[^15]. The challenge pairs are sorted lexicographically by their encrypted ID on each request to prevent linkability or detection of the decoy challenges; encrypted IDs are indistinguishable from a uniform distribution since keys are generated with ephemeral shares.
+The server returns a fixed number of challenge pairs with the encryption ID and DH share `(eid_k, Q_k)`. If fewer messages are available, the server generates decoy challenge pairs up to `MAX_MESSAGES` to ensure that the response size does not reveal how many messages are stored on the server. Decoy challenge pairs are computed like real challenge pairs from an all zero message ID and fake [message delivery hint]s so that real and decoys are indistinguishable to clients and take the same time to compute. The fake [message delivery hint]s MUST be generated independently using a CSPRNG[^15]. The challenge pairs are sorted lexicographically by their encrypted ID on each request to prevent linkability or detection of the decoy challenges; encrypted IDs are indistinguishable from a uniform distribution since keys are generated with ephemeral shares.
 
 ##### Fetch and decrypt flow
 
@@ -978,7 +978,7 @@ Let $`N \gets (NR)`$ and $SK \gets (sk_R^{fetch})$. If the receiver computed $NR
 
 On `RequestMessages`, the server:
 
-1. Samples a fake challenge hint: $`\tilde{x}, \tilde{z} \gets^{\$} \mathbb{Z}_\ell`$ and $`\tilde{X}, \tilde{Z} \gets (g^{\tilde{x}}, g^{\tilde{z}})`$[^15]
+1. Samples a fake [message delivery hint]: $`\tilde{x}, \tilde{z} \gets^{\$} \mathbb{Z}_\ell`$ and $`\tilde{X}, \tilde{Z} \gets (g^{\tilde{x}}, g^{\tilde{z}})`$[^15]
 2. Sets $`challs \gets \emptyset`$
 3. $`\forall k \in [0, \text{MAX\_MESSAGES} - 1]`$[^1]:
    1. If $`C_k = (id_k, C_{S_k}, X_k, Z_k, e_{exp_k}) \in database`$, uses the stored $`(id_k, X_k, Z_k)`$. Otherwise sets $`(id_k, X_k, Z_k) \gets (0^{il}, \tilde{X}, \tilde{Z})`$
@@ -1201,7 +1201,7 @@ The following values are part of the protocol configuration:
 | `MESSAGE_EXPIRY_MEAN`       | `35 epochs`                                                      | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`                                                     | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
 | `MESSAGE_RETENTION`         | `MESSAGE_EXPIRY_MEAN + MESSAGE_EXPIRY_HALF_WIDTH` (38–42 epochs) | server, journalist         | Derived. The maximum number of epochs that a message may be stored after submission.                                                                                                                                                                                                                                                                                                        |
-| `ENVELOPE_LEN`              | `100,000 bytes`                                                  | source, journalist, server | The fixed size of an [encrypted envelope], holding the [metadata ciphertext], the [message ciphertext], and fetch hints.                                                                                                                                                                                                                                                                    |
+| `ENVELOPE_LEN`              | `100,000 bytes`                                                  | source, journalist, server | The fixed size of an [encrypted envelope], holding the [metadata ciphertext], the [message ciphertext], and the [message delivery hint].                                                                                                                                                                                                                                                    |
 | `ROTATION_DEPLOY_BUFFER`    | `7 epochs`                                                       | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
 
 The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source connections via Tor.
@@ -1234,7 +1234,7 @@ keys are revealed.
 | [Message ciphertext]  | Sender authentication                    | Classical only                                                   | [SD-APKE] authenticates the sender implicitly with DH-AKEM over X25519; the ML-KEM part of $pk_S^{APKE}$ is not authenticated by it ([HPKE `info` parameter][hpke parameters]). See also key compromise impersonation in [known limitations]. | Open research question. The full $pk_S^{APKE}$ is already bound in `info` to ease a drop-in replacement once a suitable PQ-authenticated construction exists.                                                                                                                                                                                       |
 | [Message ciphertext]  | Receiver authentication                  | Hybrid PQ/T for the key exchange; classical for key distribution | The [ML-KEM shared secret] provides receiver authentication ([step 6][step 6 message ciphertext]). Senders learn which keys belong to which journalist only through Ed25519 signatures ([step 5][fetched]).                                   | Follows the signing keys.                                                                                                                                                                                                                                                                                                                           |
 | [Metadata ciphertext] | Confidentiality of the sender's identity | Hybrid PQ/T                                                      | The [metadata ciphertext] that hides the sender's identity from the server is encrypted under [SD-PKE] with X-Wing(X25519, ML-KEM-768) ([step 6][step 6 metadata ciphertext]).                                                                |                                                                                                                                                                                                                                                                                                                                                     |
-| Message fetching      | Unlinkability (recipient anonymity)      | Classical only                                                   | Fetching keys, delivery hints and challenges use ristretto255 Diffie-Hellman ([step 7][message-fetching]).                                                                                                                                    | A post-quantum primitive with a commutative property like Diffie-Hellman's would work for the delivery hints and challenges used to retrieve message IDs. Private information retrieval (PIR) could provide a post-quantum way to retrieve message IDs, fetch message contents, or both ([Berra et al. (2026), Appendix F][berra-2026-appendix-f]). |
+| Message fetching      | Unlinkability (recipient anonymity)      | Classical only                                                   | Fetching keys, [message delivery hint]s and challenges use ristretto255 Diffie-Hellman ([step 7][message-fetching]).                                                                                                                          | A post-quantum primitive with a commutative property like Diffie-Hellman's would work for the delivery hints and challenges used to retrieve message IDs. Private information retrieval (PIR) could provide a post-quantum way to retrieve message IDs, fetch message contents, or both ([Berra et al. (2026), Appendix F][berra-2026-appendix-f]). |
 | Signing keys          | Authentication                           | Classical only                                                   | FPF, newsroom and journalist signing keys are Ed25519 ([key hierarchy]).                                                                                                                                                                      | Not yet specified.                                                                                                                                                                                                                                                                                                                                  |
 
 The source's passphrase-derived master key $mk$ is a 128-bit symmetric secret and
@@ -1252,7 +1252,7 @@ $c_1$ (`c1` in pseudocode): the output of DH-AKEM encapsulation in [SD-APKE `Aut
 
 ### Encrypted envelope
 
-$(C_S, X, Z)$ (`EncryptedEnvelope` in the [wire format](#encrypted-envelope-message-payload)): the encrypted envelope is what a sender submits to the server with `SendMessage` in [step 6], once per recipient. It is made up of the ciphertexts $C_S = (ct^{APKE}, ct^{PKE})$, that is, the [message ciphertext] and the [metadata ciphertext], and the two components $X$ and $Z$ of the message delivery hint. Its length is fixed to `ENVELOPE_LEN` (see [config]).
+$(C_S, X, Z)$ (`EncryptedEnvelope` in the [wire format](#encrypted-envelope-message-payload)): the encrypted envelope is what a sender submits to the server with `SendMessage` in [step 6], once per recipient. It is made up of the ciphertexts $C_S = (ct^{APKE}, ct^{PKE})$, that is, the [message ciphertext] and the [metadata ciphertext], and the [message delivery hint] $(X, Z)$. Its length is fixed to `ENVELOPE_LEN` (see [config]).
 
 ### Key bundle
 
@@ -1269,6 +1269,10 @@ hierarchy"][key hierarchy]):
 ### Message ciphertext
 
 $ct^{APKE} = ((c_1, c'), c_2)$ (`((c1, cp), c2)` in pseudocode, `MessageCiphertext` in the [wire format](#apke-message-ciphertext)): the message ciphertext is the SD-APKE ciphertext output by [SD-APKE `AuthEnc`][sd-apke-authenc] in [step 6][step 6 message ciphertext]. It is made up of the [DH-AKEM encapsulated key] $c_1$, the [AEAD ciphertext] $c'$, and the [ML-KEM ciphertext] $c_2$. A sender produces one per recipient, and the server stores it without being able to decrypt it.
+
+### Message delivery hint
+
+$(X, Z)$ (`X || Z` in the [wire format](#encrypted-envelope-message-payload)): the message delivery hint is the pair of ristretto255 points a sender computes for each recipient in [step 6][step 6 message delivery hint]. $X = g^x$ is a fresh ephemeral public key and $Z = (pk_R^{fetch})^x$ is its Diffie–Hellman share with the recipient's fetching key. It is sent as part of the [encrypted envelope], and the server uses it to build the challenge that lets the recipient find the message in [step 7][message-fetching] without revealing their identity.
 
 ### Metadata ciphertext
 
@@ -1455,7 +1459,7 @@ insertion order.
 
 [^13]: The [SD-APKE] key used for message encryption/decryption is composed of a classical and a quantum-resistant key.
 
-[^15]: $\tilde{X}$ and $\tilde{Z}$ MUST be independently sampled to match the distribution of public DH keys that the client sends on submission. Under the DDH assumption, the decoy pairs are indistinguishable from real client hints. A fresh $r_k$ per message keeps each decoy independent. If a scalar relation is found between the two, e.g. $`\tilde{X}^s = \tilde{Z}`$, then anyone can open decoy challenges by computing the shared key $`\tilde{Z}^{r_k} = \tilde{X}^{s * r_k} = Q_k^{s}`$.
+[^15]: $\tilde{X}$ and $\tilde{Z}$ MUST be independently sampled to match the distribution of public DH keys that the client sends on submission. Under the DDH assumption, the decoy pairs are indistinguishable from real [message delivery hint]s. A fresh $r_k$ per message keeps each decoy independent. If a scalar relation is found between the two, e.g. $`\tilde{X}^s = \tilde{Z}`$, then anyone can open decoy challenges by computing the shared key $`\tilde{Z}^{r_k} = \tilde{X}^{s * r_k} = Q_k^{s}`$.
 
 [^16]: See [draft PKI](draft-pki.md), [SecureDrop Landing Page](https://docs.securedrop.org/en/stable/admin/deployment/landing_page.html#the-securedrop-directory), [WEBCAT Enrollment](https://github.com/freedomofpress/webcat-spec/blob/main/enrollment.md).
 
@@ -1519,7 +1523,8 @@ insertion order.
 [config]: #config
 [message ciphertext]: #message-ciphertext
 [step 6 message ciphertext]: #message-ciphertext-sd-apke-ciphertext
-[message delivery hint]: #message-delivery-hint
+[message delivery hint]: #message-delivery-hint-1
+[step 6 message delivery hint]: #message-delivery-hint
 [status of post-quantum readiness]: #status-of-post-quantum-readiness
 
 <!-- External links -->
