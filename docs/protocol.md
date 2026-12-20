@@ -825,13 +825,13 @@ Despite the HPKE mode's name, the [ML-KEM shared secret] is not a true 'pre-shar
 Our terminology follows Alwen et al. (2023), ["The Pre-Shared Key Modes of HPKE"][alwen-2023].
 The [ML-KEM shared secret] itself provides receiver authentication, but not sender authentication, due to the way it is [constructed][pskAPKE].
 
-The [message ciphertext] carries a [structured plaintext message][message formats].
+The [message ciphertext] carries a [message plaintext] $pt$.
 Sources MUST include their long-term fetching and SD-PKE public keys in this plaintext in order to receive replies, since otherwise recipients cannot know all public key material required to reply to them.
-Since recipients always retrieve fresh public keys before responding to a journalist, long-term keys included by journalists inside the structured plaintext message are ignored by recipients during decryption. Journalists SHOULD therefore include placeholder values, including a non-identity [fetching key] generated using the hash-to-group seed `securedrop-protocol-placeholder-v1` (see [domain separators]).
-Journalists MUST always produce both the same size [message ciphertext] (see its [wire format](#apke-message-ciphertext)) and the same size structured plaintext message as sources.
+Since recipients always retrieve fresh public keys before responding to a journalist, long-term keys included by journalists inside the [message plaintext] are ignored by recipients during decryption. Journalists SHOULD therefore include placeholder values, including a non-identity [fetching key] generated using the hash-to-group seed `securedrop-protocol-placeholder-v1` (see [domain separators]).
+Journalists MUST always produce both the same size [message ciphertext] (see its [wire format](#apke-message-ciphertext)) and the same size [message plaintext] as sources.
 
-**One-time drop mode extension**: An extension implementation MAY omit the sender's fetching and SD-PKE keys from the plaintext message, offering improved deniability (no possibility for pending ciphertexts) but forgoing the sender's ability to receive replies.
-If this mode is implemented, the structured plaintext message length, or the ciphertext length, MUST NOT be shorter than a plaintext or ciphertext that includes reply keys.
+**One-time drop mode extension**: An extension implementation MAY omit the sender's fetching and SD-PKE keys from the [message plaintext], offering improved deniability (no possibility for pending ciphertexts) but forgoing the sender's ability to receive replies.
+If this mode is implemented, the [message plaintext] length, or the ciphertext length, MUST NOT be shorter than a plaintext or ciphertext that includes reply keys.
 
 ##### Metadata ciphertext (SD-PKE ciphertext)
 
@@ -1125,7 +1125,7 @@ struct {
 
 ##### APKE (message) ciphertext
 
-Encrypting the SD-APKE (message) plaintext yields the [message ciphertext], made up of the [ML-KEM ciphertext] `c2`, the [DH-AKEM encapsulated key] `c1`, and the [AEAD ciphertext] `cp`:
+Encrypting the [message plaintext] yields the [message ciphertext], made up of the [ML-KEM ciphertext] `c2`, the [DH-AKEM encapsulated key] `c1`, and the [AEAD ciphertext] `cp`:
 
 ```
 struct {
@@ -1278,6 +1278,10 @@ $ct^{APKE} = ((c_1, c'), c_2)$ (`((c1, cp), c2)` in pseudocode, `MessageCipherte
 
 $(X, Z)$ (`X || Z` in the [wire format](#encrypted-envelope-message-payload)): the message delivery hint is the pair of ristretto255 points a sender computes for each recipient in [step 6][step 6 message delivery hint]. $X = g^x$ is a fresh ephemeral public key and $Z = (pk_R^{fetch})^x$ is its Diffie–Hellman share with the recipient's [fetching key]. It is sent as part of the [encrypted envelope], and the server uses it to build the challenge that lets the recipient find the message in [step 7][message-fetching] without revealing their identity.
 
+### Message plaintext
+
+$pt$: the message plaintext is the input to [SD-APKE `AuthEnc`][sd-apke-authenc]. It is made up of the sender's fetching and SD-PKE public keys followed by the message $m$, length-prefixed and zero-padded to `PT_LEN`.
+
 ### Metadata ciphertext
 
 $ct^{PKE} = (c, c')$ (`(c, cp)` in pseudocode, `MetadataCiphertext` in the [wire format](#pke-metadata-ciphertext)): the metadata ciphertext is the SD-PKE ciphertext output by [SD-PKE] `Enc` in [step 6][step 6 metadata ciphertext]. It is made up of the [X-Wing ciphertext] $c$ and the [AEAD ciphertext] $c'$. It delivers the sender's $pk_S^{APKE}$, which the recipient needs to decrypt the [message ciphertext], while hiding it from the server.
@@ -1384,8 +1388,8 @@ newsroom ID are fixed ASCII strings.
 | `securedrop-protocol-placeholder-v1` | Hash-to-group seed | Placeholder [fetching key] in journalist messages                          | [Step 6][step 6]                                                    |
 
 The placeholder seed is hashed with SHA-512 and mapped to a ristretto255 point,
-which journalists should use as the [fetching key] in the structured plaintext
-message (see [Step 6][step 6]).
+which journalists should use as the [fetching key] in the [message plaintext]
+(see [Step 6][step 6]).
 
 ## Changelog
 
@@ -1501,6 +1505,7 @@ insertion order.
 [keys]: #keys
 [known limitations]: #known-limitations
 [message formats]: #message-formats
+[message plaintext]: #message-plaintext
 [message-fetching]: #protocol-step-7-receiver-fetches-and-decrypts-messages
 [messaging protocol]: #messaging-protocol
 [messaging protocol steps]: #messaging-protocol-steps
