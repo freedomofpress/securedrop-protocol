@@ -2,13 +2,14 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use securedrop_protocol_minimal::Envelope;
+use securedrop_protocol_minimal::api::ServerContract;
 use securedrop_protocol_minimal::wire::core::{
     JournalistEphemeralKeys, MessageChallengeFetchRequest, MessageChallengeFetchResponse,
     MessageFetchRequest, WelcomeBundle,
 };
 use securedrop_protocol_minimal::wire::setup::{
     JournalistEphemeralKeyRequest, JournalistEphemeralKeyResponse, JournalistSetupRequest,
-    JournalistSetupResponse,
+    JournalistSetupResponse, SignedJournalistEnrollmentBundle,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -27,14 +28,14 @@ pub(crate) struct MessageSubmitResponse {
 /// In production, enrollment is an offline, admin-authorized operation.
 pub(crate) async fn post_enroll(
     State(state): State<AppState>,
-    Json(req): Json<JournalistSetupRequest>,
+    Json(req): Json<SignedJournalistEnrollmentBundle>,
 ) -> Result<Json<JournalistSetupResponse>, (StatusCode, String)> {
     // Records the enrollment (with the newsroom signature) so this journalist can
     // later replenish ephemeral keys and be served to sources.
     state
         .lock()
         .expect("server mutex poisoned")
-        .setup_journalist(req)
+        .add_journalist_to_roster(req)
         .map(Json)
         .map_err(|_| {
             (
@@ -60,14 +61,14 @@ pub(crate) async fn post_replenish(
     }
 
     // Verifies each bundle's self-signature against the journalist's verifying key.
-    let stored = server.handle_ephemeral_key_request(req).map_err(|_| {
+    let stored = server.upload_journalist_ephemeral_keys(req).map_err(|_| {
         (
             StatusCode::BAD_REQUEST,
             "ephemeral key bundle self-signature does not verify".to_string(),
         )
     })?;
 
-    Ok(Json(JournalistEphemeralKeyResponse { stored }))
+    Ok(Json(stored))
 }
 
 pub(crate) async fn get_welcome(
@@ -93,7 +94,8 @@ pub(crate) async fn get_journalist_ephemeral_keys(
         state
             .lock()
             .expect("server mutex poisoned")
-            .handle_journalist_ephemeral_keys(&mut rand::rng()),
+            .serve_journalist_ephemeral_keys()
+            .expect("Get ephemeral keys succeeds"),
     )
 }
 
@@ -105,7 +107,8 @@ pub(crate) async fn post_message(
     let message_id = state
         .lock()
         .expect("server mutex poisoned")
-        .handle_message_submit(envelope, &mut rand::rng());
+        .handle_message_submit(envelope)
+        .expect("Message submission succeeds");
 
     Json(MessageSubmitResponse {
         message_id: message_id.to_string(),
@@ -122,7 +125,8 @@ pub(crate) async fn get_challenges(
         state
             .lock()
             .expect("server mutex poisoned")
-            .handle_request_challenges(MessageChallengeFetchRequest {}, &mut rand::rng()),
+            .handle_request_challenges(MessageChallengeFetchRequest {})
+            .expect("Get challenges succeeds"),
     )
 }
 
@@ -139,6 +143,26 @@ pub(crate) async fn get_message(
         .lock()
         .expect("server mutex poisoned")
         .handle_message_fetch(MessageFetchRequest { message_id })
+        .expect("Can complete message lookup")
         .map(Json)
         .ok_or((StatusCode::NOT_FOUND, "no such message".to_string()))
+}
+
+#[cfg(feature = "testing")]
+pub(crate) async fn post_sign_journalist_testing_only(
+    State(state): State<AppState>,
+    Json(request): Json<JournalistSetupRequest>,
+) -> Result<Json<SignedJournalistEnrollmentBundle>, (StatusCode, String)> {
+    let result = state
+        .lock()
+        .expect("server mutex poisoned")
+        .sign_journalist_enrollment(request)
+        .map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                "Can sign journalist enrollment".to_string(),
+            )
+        })?;
+
+    Ok(Json(result))
 }

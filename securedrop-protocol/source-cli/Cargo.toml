@@ -22,3 +22,7 @@ serde = { workspace = true, features = ["derive"] }
 
 [lints]
 workspace = true
+
+# allow testing features such as offline signing simulation for demo purposes
+[features]
+testing = ["securedrop-protocol-minimal/testing"]

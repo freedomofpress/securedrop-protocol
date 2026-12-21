@@ -1,5 +1,4 @@
 use crate::VerifyingKey;
-use crate::api::Client;
 use crate::message::{MessagePublicKey, deterministic_keygen as kgen_deterministic_message};
 use crate::metadata::{MetadataPublicKey, deterministic_keygen as kgen_deterministic_metadata};
 use crate::primitives::ristretto255::{DHPrivateKey, DHPublicKey, deterministic_dh_keygen};
@@ -37,7 +36,6 @@ pub struct Source {
     fetch_key: DhFetchKeyPair,
     message_keys: MessageKeyBundle,
     passphrase: String,
-    session: SessionStorage,
 }
 
 // hax struggles with the debug format function signature, but it is
@@ -72,16 +70,6 @@ impl UserPublic for SourcePublicView {
 
     fn message_enc_pk(&self) -> &MessagePublicKey {
         &self.message_pks.apke_pk
-    }
-}
-
-impl Client for Source {
-    fn newsroom_verifying_key(&self) -> Option<&VerifyingKey> {
-        self.session.nr_key.as_ref()
-    }
-
-    fn set_newsroom_verifying_key(&mut self, key: VerifyingKey) {
-        self.session.nr_key = Some(key);
     }
 }
 
@@ -192,12 +180,6 @@ impl Source {
 
         let metadata_kp = kgen_deterministic_metadata(pke_seed).expect("Need X-Wing keygen");
 
-        let session = SessionStorage {
-            fpf_key: None,
-            nr_key: None,
-            fpf_signature: None,
-        };
-
         Self {
             fetch_key: KeyPair {
                 sk: fetch_sk,
@@ -205,7 +187,6 @@ impl Source {
             },
             message_keys: MessageKeyBundle::new(message_kp, metadata_kp),
             passphrase,
-            session,
         }
     }
 

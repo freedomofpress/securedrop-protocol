@@ -35,8 +35,7 @@ type t_Source = {
     Securedrop_protocol_minimal.Primitives.Ristretto255.t_DHPrivateKey
     Securedrop_protocol_minimal.Primitives.Ristretto255.t_DHPublicKey;
   f_message_keys:Securedrop_protocol_minimal.Keys.Bundle.t_MessageKeyBundle;
-  f_passphrase:Alloc.String.t_String;
-  f_session:Securedrop_protocol_minimal.Keys.t_SessionStorage
+  f_passphrase:Alloc.String.t_String
 }
 
 /// The public key material of a source, used by journalists to send replies.
@@ -47,12 +46,12 @@ type t_SourcePublicView = {
 
 [@@ FStar.Tactics.Typeclasses.tcinstance]
 assume
-val impl_6': Core_models.Fmt.t_Debug t_SourcePublicView
+val impl_5': Core_models.Fmt.t_Debug t_SourcePublicView
 
 unfold
-let impl_6 = impl_6'
+let impl_5 = impl_5'
 
-let impl_7: Core_models.Clone.t_Clone t_SourcePublicView =
+let impl_6: Core_models.Clone.t_Clone t_SourcePublicView =
   { f_clone = (fun x -> x); f_clone_pre = (fun _ -> True); f_clone_post = (fun _ _ -> True) }
 
 [@@ FStar.Tactics.Typeclasses.tcinstance]
@@ -105,61 +104,9 @@ let impl: Securedrop_protocol_minimal.Traits.t_UserPublic t_SourcePublicView =
       self.f_message_pks.Securedrop_protocol_minimal.Keys.Bundle.f_apke_pk
   }
 
-[@@ FStar.Tactics.Typeclasses.tcinstance]
-let impl_1: Securedrop_protocol_minimal.Api.t_Client t_Source =
-  {
-    f_newsroom_verifying_key_pre = (fun (self: t_Source) -> true);
-    f_newsroom_verifying_key_post
-    =
-    (fun
-        (self: t_Source)
-        (out: Core_models.Option.t_Option Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey)
-        ->
-        true);
-    f_newsroom_verifying_key
-    =
-    (fun (self: t_Source) ->
-        Core_models.Option.impl__as_ref #Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey
-          self.f_session.Securedrop_protocol_minimal.Keys.f_nr_key);
-    f_set_newsroom_verifying_key_pre
-    =
-    (fun (self: t_Source) (key: Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey) -> true);
-    f_set_newsroom_verifying_key_post
-    =
-    (fun
-        (self: t_Source)
-        (key: Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey)
-        (out: t_Source)
-        ->
-        true);
-    f_set_newsroom_verifying_key
-    =
-    fun (self: t_Source) (key: Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey) ->
-      let self:t_Source =
-        {
-          self with
-          f_session
-          =
-          {
-            self.f_session with
-            Securedrop_protocol_minimal.Keys.f_nr_key
-            =
-            Core_models.Option.Option_Some key
-            <:
-            Core_models.Option.t_Option Securedrop_protocol_minimal.Schemes.Sign.t_VerifyingKey
-          }
-          <:
-          Securedrop_protocol_minimal.Keys.t_SessionStorage
-        }
-        <:
-        t_Source
-      in
-      self
-  }
-
 /// Private, common to all users, implemented for sources
 [@@ FStar.Tactics.Typeclasses.tcinstance]
-let impl_2: Securedrop_protocol_minimal.Traits.t_UserSecret t_Source =
+let impl_1: Securedrop_protocol_minimal.Traits.t_UserSecret t_Source =
   {
     f_num_bundles_pre = (fun (self: t_Source) -> true);
     f_num_bundles_post = (fun (self: t_Source) (out: usize) -> true);

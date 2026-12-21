@@ -17,7 +17,7 @@ use uuid::Uuid;
 /// Combined with a one-time [`SignedKeyBundlePublic`] (fetched separately
 /// by an ephemeral key request) to reconstruct a `JournalistPublicView` for
 /// encryption.
-#[cfg_attr(not(hax), derive(Serialize, Deserialize))]
+#[cfg_attr(not(hax), derive(Serialize, Deserialize, Clone))]
 pub struct JournalistLongTermView {
     pub vk: VerifyingKey,
     pub signed_longterm_key_bundle: SignedLongtermKeyBundle,

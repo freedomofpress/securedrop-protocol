@@ -1,93 +1,35 @@
 //! Tests for the setup steps of the protocol.
 //! These correspond to steps 1-4 of the spec.
+mod common;
+use common::utils;
 
-use rand_chacha::ChaCha20Rng;
-use rand_core::{CryptoRng, RngCore, SeedableRng};
-
+use rand::CryptoRng;
+use rand_core::RngCore;
 use securedrop_demo_server::Server;
 
-use securedrop_protocol_minimal::api::{Client, JournalistApi};
-use securedrop_protocol_minimal::keys::FPFKeyPair;
+use securedrop_protocol_minimal::api::{JournalistApi, ServerContract};
+use securedrop_protocol_minimal::keys::{FPFKeyPair, NewsroomKeyPair, fpf};
 use securedrop_protocol_minimal::sign::{FpfOnNewsroom, Signature};
+use securedrop_protocol_minimal::wire::enrollment;
 use securedrop_protocol_minimal::wire::setup::{
     JournalistEphemeralKeyRequest, JournalistSetupRequest,
 };
 
-use securedrop_protocol_minimal::DHPublicKey;
 use securedrop_protocol_minimal::VerifyingKey;
+use securedrop_protocol_minimal::{DHPublicKey, Enrollable};
 use securedrop_protocol_minimal::{Journalist, Source, UserPublic, UserSecret};
 
-// Toy implementation purposes
-fn get_rng() -> ChaCha20Rng {
-    let mut seed = [0u8; 32];
-    #[allow(clippy::disallowed_methods)]
-    getrandom::fill(&mut seed).expect("OS random source failed");
-    ChaCha20Rng::from_seed(seed)
-}
+use crate::common::mocks::mock_app;
+use crate::common::untrusted_enrollment;
 
 fn setup_fpf_key<R: CryptoRng + RngCore>(mut rng: R) -> FPFKeyPair {
     FPFKeyPair::new(&mut rng).expect("FPF key generation failed")
 }
 
-// Helper - set up server, set up newsroom key, and return server session
-fn setup_server<R: CryptoRng + RngCore>(
-    mut rng: R,
-    fpf_keys: &FPFKeyPair,
-) -> (Server, VerifyingKey, Signature<FpfOnNewsroom>) {
-    // Newsroom: Create server session and generate setup request (pubkey)
-    let mut server_session = Server::new();
-    let newsroom_setup = server_session
-        .create_newsroom_setup_request(&mut rng)
-        .expect("Can create newsroom setup request");
-
-    // Store the newsroom verifying key for verification
-    let newsroom_vk = &newsroom_setup.newsroom_verifying_key.clone();
-
-    // Sign the newsroom's public key
-    let setup_response = newsroom_setup
-        .sign(fpf_keys)
-        .expect("Signing should not fail");
-
-    assert!(
-        fpf_keys
-            .verifying_key()
-            .verify(&(*newsroom_vk).into_bytes(), &setup_response.sig)
-            .is_ok()
-    );
-
-    (server_session, *newsroom_vk, setup_response.sig)
-}
-
-// TODO(#393): easy to mix up fpf pubkey and nr pubkey here, enforce with types
-fn setup_journalist<R: RngCore + CryptoRng>(
-    mut rng: R,
-    num_keybundles: usize,
-    newsroom_pubkey: &VerifyingKey,
-    fpf_pubkey: &VerifyingKey,
-    fpf_signature: &Signature<FpfOnNewsroom>,
-) -> (Journalist, JournalistSetupRequest) {
-    let mut journalist = Journalist::new(&mut rng, num_keybundles);
-
-    // Journalist: verify nr key correctly signed, then store it.
-    // Then request enrollment
-    assert!(
-        fpf_pubkey
-            .verify(&newsroom_pubkey.into_bytes(), fpf_signature)
-            .is_ok()
-    );
-    journalist.set_newsroom_verifying_key(*newsroom_pubkey);
-
-    let journalist_setup_request = journalist
-        .create_setup_request()
-        .expect("Can create journalist setup request");
-
-    (journalist, journalist_setup_request)
-}
-
 /// Step 1: Generate FPF keys
 #[test]
 fn protocol_step_1_generate_fpf_keys() {
-    let mut rng = get_rng();
+    let mut rng = utils::get_rng();
     let fpf_keys = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
 
     let message = b"test message";
@@ -98,18 +40,24 @@ fn protocol_step_1_generate_fpf_keys() {
 /// Step 2: Newsroom setup
 #[test]
 fn protocol_step_2_generate_newsroom_keys() {
-    let mut rng = get_rng();
+    let mut rng = utils::get_rng();
 
     // Setup: FPF generates their keys (from previous step)
     let fpf_keys = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
 
-    let (_, newsroom_vk, fpf_sig) = setup_server(rng, &fpf_keys);
+    // simulated setup that includes signing of nr key
+    let server_with_keys = utils::setup_server(rng, &fpf_keys);
 
-    let newsroom_pk_bytes = newsroom_vk.into_bytes();
+    let newsroom_pk_bytes = server_with_keys
+        .newsroom_verifying_key()
+        .expect("has key")
+        .into_bytes();
+    let signature = server_with_keys.fpf_signature().unwrap();
+
     assert!(
         fpf_keys
             .verifying_key()
-            .verify(&newsroom_pk_bytes, &fpf_sig)
+            .verify(&newsroom_pk_bytes, &signature)
             .is_ok()
     );
 }
@@ -117,44 +65,67 @@ fn protocol_step_2_generate_newsroom_keys() {
 /// Step 3.1: Journalist enrollment
 #[test]
 fn protocol_step_3_1_journalist_enrollment() {
-    let mut rng = get_rng();
+    let mut rng = utils::get_rng();
 
     // Setup: FPF generates their keys (from step 1)
     let fpf_keys = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
 
-    let (mut server_session, newsroom_vk, fpf_sig) = setup_server(&mut rng, &fpf_keys);
+    // set up mock server with new key signed by fpf key
+    let mut server_session = utils::setup_server(rng, &fpf_keys);
 
+    let newsroom_vk = server_session
+        .newsroom_verifying_key()
+        .expect("Has NR key after setup");
+
+    // new journalist
+    let mut journalist = Journalist::new(&mut utils::get_rng(), 10);
+
+    let mut client_app = mock_app(newsroom_vk, &mut server_session);
+
+    // Journalist: Create journalist session and generate setup request
+    #[cfg(feature = "testing")]
+    {
+        let signed = client_app
+            .request_newsroom_signing_test_only(&journalist)
+            .unwrap();
+
+        assert!(client_app.enroll(signed).is_ok());
+        // Step 3.2: Journalist generates ephemeral keys and signs them
+        assert!(client_app.upload_short_lived_keys(&journalist).is_ok());
+    }
+
+    // Extract enrollment bundle for verification before moving the request
+    let enrollment = client_app.request_keys().expect("can fetch enrolled users");
+
+    assert_eq!(
+        enrollment.newsroom_verifying_key.into_bytes(),
+        newsroom_vk.into_bytes()
+    );
     assert!(
         fpf_keys
             .verifying_key()
-            .verify(&newsroom_vk.into_bytes(), &fpf_sig)
+            .verify(
+                &enrollment.newsroom_verifying_key.into_bytes(),
+                &enrollment.fpf_sig
+            )
             .is_ok()
     );
 
-    // store fpf signature over newsroom vk in session
-    server_session.set_fpf_signature(fpf_sig);
+    assert!(
+        client_app
+            .verify_long_term(enrollment.journalists.clone(), &newsroom_vk)
+            .is_ok()
+    );
 
-    // Journalist: Create journalist session and generate setup request
-    // todo keybundles
-    let (_, journalist_setup_request) =
-        setup_journalist(rng, 10, &newsroom_vk, &fpf_keys.verifying_key(), &fpf_sig);
-
-    // Extract enrollment bundle for verification before moving the request
-    let enrollment_bundle = journalist_setup_request.enrollment.clone();
-
-    // Newsroom: Process journalist setup request and sign the enrollment bundle
-    let journalist_setup_response = server_session
-        .setup_journalist(journalist_setup_request)
-        .expect("Can setup journalist");
-
-    // Journalist: Verify newsroom signature on journalist signing pubkey.
-    let pubkey_bytes = enrollment_bundle.verification_key.into_bytes();
-    let newsroom_vk = server_session
-        .newsroom_verifying_key()
-        .expect("Newsroom keys should be available");
+    // Journalist check signature over long-term key after enrolled
+    let j = enrollment
+        .journalists
+        .iter()
+        .find(|i| i.vk.into_bytes() == journalist.signing_key().into_bytes())
+        .expect("Journalist is enrolled");
     assert!(
         newsroom_vk
-            .verify(&pubkey_bytes, &journalist_setup_response.sig)
+            .verify(&j.vk.into_bytes(), &j.nr_signature)
             .is_ok()
     );
 
@@ -162,103 +133,96 @@ fn protocol_step_3_1_journalist_enrollment() {
     let wrong_bundle_bytes = [0u8; 96];
     assert!(
         newsroom_vk
-            .verify(&wrong_bundle_bytes, &journalist_setup_response.sig)
+            .verify(&wrong_bundle_bytes, &j.nr_signature)
             .is_err()
     );
 
-    // Journalist: Verify the journalist self-signature on pubkey enrollment bundle.
-    let enrollment_bundle_bytes = enrollment_bundle.bundle.bundle_bytes();
-    let self_signature = enrollment_bundle.bundle.selfsig;
-
+    // Journalist: Verify the journalist self-signature on pubkey enrollment bundle (using application)
+    let short_lived = client_app
+        .request_message_keys()
+        .expect("can get short-lived key bundles");
     assert!(
-        server_session.is_enrolled(&enrollment_bundle.verification_key),
-        "Journalist should be enrolled under their signing key"
+        client_app
+            .verify_ephemeral(&enrollment.journalists, &short_lived)
+            .is_ok()
     );
+
+    // Journalist: Verify the journalist self-signature on pubkey enrollment bundle (with &journalist)
+    let s = short_lived
+        .iter()
+        .find(|x| x.vk.into_bytes() == journalist.signing_key().into_bytes())
+        .expect("Journalist should be enrolled under their signing key");
     assert!(
-        enrollment_bundle
-            .verification_key
-            .verify(&enrollment_bundle_bytes, &self_signature)
+        journalist
+            .signing_key()
+            .verify(&s.ephemeral.0.as_bytes(), &s.ephemeral.1)
             .is_ok()
     );
 
     // Test that wrong journalist signature bytes fail self-sig verification.
-    assert!(
-        enrollment_bundle
-            .verification_key
-            .verify(&wrong_bundle_bytes, &self_signature)
-            .is_err()
-    );
+    assert!(s.vk.verify(&wrong_bundle_bytes, &s.ephemeral.1).is_err());
 }
 
 /// Step 3.2: Journalist ephemeral key replenishment
 #[test]
 fn protocol_step_3_2_journalist_ephemeral_keys() {
-    let mut rng = get_rng();
+    let mut rng = utils::get_rng();
 
-    // Setup: FPF generates their keys (Step 1)
-    let fpf_keys = setup_fpf_key(&mut rng);
+    // Setup: FPF generates their keys (from step 1)
+    let fpf_keys = FPFKeyPair::new(&mut rng).expect("FPF key generation failed");
 
-    // Setup: Newsroom creates server session and generates setup request (Step 2)
-    let (mut server_session, vk_nr, sig) = setup_server(&mut rng, &fpf_keys);
-
-    let (journalist, journalist_setup_request) =
-        setup_journalist(&mut rng, 10, &vk_nr, &fpf_keys.verifying_key(), &sig);
-
-    // Extract enrollment bundle for verification before moving the request
-    let enrollment_bundle = journalist_setup_request.enrollment.clone();
-
-    // Newsroom: Process journalist setup request and sign the enrollment bundle
-    let journalist_setup_response = server_session
-        .setup_journalist(journalist_setup_request)
-        .expect("Can setup journalist");
-
-    // Journalist: Verify newsroom signature on journalist signing pubkey.
-    let pubkey_bytes = enrollment_bundle.verification_key.into_bytes();
+    // set up mock server with new key signed by fpf key
+    let mut server_session = utils::setup_server(rng, &fpf_keys);
     let newsroom_vk = server_session
         .newsroom_verifying_key()
-        .expect("Newsroom keys should be available");
-    assert!(
-        newsroom_vk
-            .verify(&pubkey_bytes, &journalist_setup_response.sig)
-            .is_ok()
-    );
+        .expect("has key after setup");
 
-    // Journalist: Verify the journalist self-signature on pubkey enrollment bundle
-    let enrollment_bundle_bytes = enrollment_bundle.bundle.bundle_bytes();
-    let self_signature = enrollment_bundle.bundle.selfsig;
+    // new journalist
+    let mut journalist = Journalist::new(&mut utils::get_rng(), 10);
+    let mut client_app = mock_app(newsroom_vk, &mut server_session);
 
-    assert!(
-        server_session.is_enrolled(&enrollment_bundle.verification_key),
-        "Journalist should be enrolled under their signing key"
-    );
-    assert!(
-        enrollment_bundle
-            .verification_key
-            .verify(&enrollment_bundle_bytes, &self_signature)
-            .is_ok()
-    );
+    // Journalist: Create journalist session and generate setup request
+    #[cfg(feature = "testing")]
+    {
+        let signed = client_app
+            .request_newsroom_signing_test_only(&journalist)
+            .unwrap();
 
-    // Step 3.2: Journalist generates ephemeral keys and signs them
-    // Journalist creates ephemeral key request
-    let ephemeral_key_request = journalist.create_ephemeral_key_request();
+        assert!(client_app.enroll(signed).is_ok());
+        // Step 3.2: Journalist generates ephemeral keys and signs them
+        assert!(client_app.upload_short_lived_keys(&journalist).is_ok());
 
-    let bundles = ephemeral_key_request.bundles.clone();
+        // Non-enrolled journalist can keygen but cannot enroll
+        let unknown_journalist = Journalist::new(&mut utils::get_rng(), 5);
+        let unknown_journalist_enrollment =
+            untrusted_enrollment(unknown_journalist.make_enrollment_bundle());
 
-    // Server: Process ephemeral key request, including verification
-    server_session
-        .handle_ephemeral_key_request(ephemeral_key_request)
-        .expect("Can handle ephemeral key request");
+        assert!(client_app.enroll(unknown_journalist_enrollment).is_err());
 
-    // Test that server rejects ephemeral keys from unknown journalist
+        assert!(
+            client_app
+                .upload_short_lived_keys(&unknown_journalist)
+                .is_err()
+        );
+    }
+
+    #[cfg(not(feature = "testing"))]
+    {
+        let bad_signed = untrusted_enrollment(journalist.make_enrollment_bundle());
+        assert!(client_app.enroll(bad_signed).is_err());
+
+        // todo: correct case, get nr key and manually sign
+    }
+
+    // Non-enrolled Verifying Key cannot enroll short-lived keys with valid signature from another user
     let unknown_journalist_request = JournalistEphemeralKeyRequest {
-        verifying_key: FPFKeyPair::new(&mut rng)
-            .expect("key generation failed")
-            .verifying_key(),
-        bundles,
+        verifying_key: VerifyingKey::from_bytes(utils::get_rng().get_seed()),
+        bundles: journalist.signed_keybundles(),
     };
+
     assert!(
         server_session
-            .handle_ephemeral_key_request(unknown_journalist_request)
+            .upload_journalist_ephemeral_keys(unknown_journalist_request)
             .is_err()
     );
 }
@@ -266,7 +230,7 @@ fn protocol_step_3_2_journalist_ephemeral_keys() {
 /// Step 4: Source setup - derive keys from passphrase
 #[test]
 fn protocol_step_4_source_setup() {
-    let mut rng = get_rng();
+    let mut rng = utils::get_rng();
 
     // Initialize source session with new passphrase (Protocol Step 4)
     let source = Source::new(&mut rng);

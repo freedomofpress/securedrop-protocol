@@ -1,10 +1,10 @@
 use anyhow::{Context, Result, bail};
 use securedrop_protocol_minimal::Source;
-use securedrop_protocol_minimal::api::Api;
+use securedrop_protocol_minimal::api::{Api, ApplicationCore, DefaultProtocol};
 use securedrop_protocol_minimal::wire::core::{JournalistEphemeralKeys, WelcomeBundle};
 use serde::Deserialize;
 
-use crate::util::{parse_fpf_vk, read_passphrase};
+use crate::util::{application, parse_fpf_vk, read_passphrase};
 
 #[derive(Deserialize)]
 struct MessageSubmitResponse {
@@ -17,64 +17,35 @@ pub(crate) fn submit(server: &str, fpf_vk_hex: &str, message: &str) -> Result<()
     let passphrase = read_passphrase()?;
     let mut source = Source::from_passphrase(passphrase.trim())
         .context("not a valid BIP39 recovery passphrase")?;
+
     let mut rng = rand::rng();
-    let client = reqwest::blocking::Client::new();
 
-    // Fetch the newsroom welcome bundle again (we can cache this in the future)
-    let welcome: WelcomeBundle = client
-        .get(format!("{server}/welcome"))
-        .send()
-        .with_context(|| format!("fetching {server}/welcome"))?
-        .error_for_status()
-        .context("newsroom rejected welcome request")?
-        .json()?;
-    source
-        .handle_welcome(&welcome, &fpf_vk)
-        .context("welcome bundle failed verification against the pinned FPF key")?;
-    if welcome.journalists.is_empty() {
-        bail!("no journalists enrolled at this newsroom");
-    }
+    let mut app = application(server);
 
-    // Fetch one one-time key bundle per journalist (this consumes them).
-    let ephemeral: Vec<JournalistEphemeralKeys> = client
-        .get(format!("{server}/journalists/keys"))
-        .send()
-        .with_context(|| format!("fetching {server}/journalists/keys"))?
-        .error_for_status()
-        .context("newsroom rejected ephemeral key request")?
-        .json()?;
-    if ephemeral.is_empty() {
-        bail!("no journalist ephemeral keys available (all out of one-time keys)");
-    }
+    let welcome = app.request_keys()?;
+
+    app.handle_welcome(&welcome, &fpf_vk)?;
+
+    let short_lived = app.request_message_keys()?;
 
     // Assemble the public view, encrypt, and submit one envelope each.
-    let mut message_ids = Vec::new();
-    let journalists = source
-        .verify_ephemeral_keys(&welcome.journalists, &ephemeral)
+    let mut message_ids = 0;
+    let journalists = app
+        .verify_ephemeral(&welcome.journalists, &short_lived)
         .context("journalists one-time key failed verification")?;
 
     for journalist in journalists {
-        let envelope = source
-            .submit_message(&mut rng, message.as_bytes(), &source, &journalist)
-            .context("encrypting message")?;
-
-        let submitted: MessageSubmitResponse = client
-            .post(format!("{server}/messages"))
-            .json(&envelope)
-            .send()
-            .context("submitting message")?
-            .error_for_status()
-            .context("newsroom rejected message")?
-            .json()?;
-        message_ids.push(submitted.message_id);
+        app.send_message(message.as_bytes(), &source, &journalist)
+            .context("submitting message")?;
+        message_ids += 1;
     }
 
+    // The server doesn't return message ids
     println!(
-        "Submitted to {} journalist(s) at {server}.\n",
-        message_ids.len()
+        "Submitted to {} journalist(s) at {server} ({} enrolled)",
+        message_ids,
+        welcome.journalists.len()
     );
-    for id in &message_ids {
-        println!("Message ID: {id}");
-    }
+
     Ok(())
 }

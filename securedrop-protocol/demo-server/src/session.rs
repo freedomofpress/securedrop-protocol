@@ -4,20 +4,24 @@
 //! of the SecureDrop protocol steps, delegating the cryptographic operations
 //! to `securedrop-protocol-minimal`.
 
+use rand_chacha::ChaCha20Rng;
+use rand_core::{CryptoRng, RngCore, SeedableRng};
 use std::collections::HashMap;
 
 use anyhow::{Error, anyhow};
-use rand::{CryptoRng, Rng, RngExt};
+use rand::{Rng, RngExt};
+use securedrop_protocol_minimal::api::{HasRng, ServerApiError, ServerContract};
 use securedrop_protocol_minimal::challenge::MAX_MESSAGES;
 use securedrop_protocol_minimal::keys::NewsroomKeyPair;
 use securedrop_protocol_minimal::server::challenge::compute_fetch_challenges;
+
 use securedrop_protocol_minimal::wire::core::{
     JournalistEphemeralKeys, JournalistLongTermView, MessageChallengeFetchRequest,
     MessageChallengeFetchResponse, MessageFetchRequest, WelcomeBundle,
 };
 use securedrop_protocol_minimal::wire::setup::{
-    JournalistEphemeralKeyRequest, JournalistSetupRequest, JournalistSetupResponse,
-    NewsroomSetupRequest,
+    JournalistEphemeralKeyRequest, JournalistEphemeralKeyResponse, JournalistSetupRequest,
+    JournalistSetupResponse, NewsroomSetupRequest, SignedJournalistEnrollmentBundle,
 };
 use securedrop_protocol_minimal::{
     Enrollment, Envelope, FpfOnNewsroom, NewsroomOnJournalist, Signature, SignedKeyBundlePublic,
@@ -38,7 +42,6 @@ struct EnrolledJournalist {
 /// Server session and in-memory storage.
 ///
 /// Note: demo only, nothing is persisted to disk.
-#[derive(Default)]
 pub struct Server {
     newsroom_keys: Option<NewsroomKeyPair>,
     /// Signature from FPF over the newsroom keys
@@ -50,83 +53,45 @@ pub struct Server {
     ephemeral_keys: HashMap<JournalistId, Vec<SignedKeyBundlePublic>>,
     /// Store of messages
     messages: HashMap<Uuid, Envelope>,
+    /// Server requires a Rng for fetching challenges and uuid generation
+    rng: ChaCha20Rng,
 }
 
-impl Server {
-    /// Create a new server session without newsroom keys.
-    pub fn new() -> Self {
-        Self::default()
+impl HasRng for Server {
+    type Rng = ChaCha20Rng;
+
+    fn rng(&mut self) -> &mut Self::Rng {
+        &mut self.rng
     }
+}
 
-    /// Create a new server session from existing newsroom keys and
-    /// (if available) the FPF signature over the newsroom verifying key.
-    pub fn with_newsroom_keys(
-        newsroom_keys: NewsroomKeyPair,
-        signature: Option<Signature<FpfOnNewsroom>>,
-    ) -> Self {
-        Self {
-            newsroom_keys: Some(newsroom_keys),
-            signature,
-            ..Self::default()
-        }
-    }
-
-    /// Generate a new newsroom setup request.
-    ///
-    /// This creates a newsroom key pair, stores it in the session,
-    /// and returns a setup request that can be sent to FPF for signing.
-    pub fn create_newsroom_setup_request<R: Rng + CryptoRng>(
-        &mut self,
-        rng: &mut R,
-    ) -> Result<NewsroomSetupRequest, Error> {
-        let newsroom_keys = NewsroomKeyPair::new(rng)?;
-        let newsroom_vk = newsroom_keys.verifying_key();
-
-        // Store the newsroom keys in the session for later use (e.g., signing journalist keys)
-        self.newsroom_keys = Some(newsroom_keys);
-
-        Ok(NewsroomSetupRequest {
-            newsroom_verifying_key: newsroom_vk,
-        })
-    }
-
-    /// Returns the newsroom verifying key, if one has been generated.
-    pub fn newsroom_verifying_key(&self) -> Option<VerifyingKey> {
-        self.newsroom_keys.as_ref().map(|keys| keys.verifying_key())
-    }
-
-    /// Set the FPF signature for the newsroom
-    pub fn set_fpf_signature(&mut self, signature: Signature<FpfOnNewsroom>) {
-        self.signature = Some(signature);
-    }
-
+impl ServerContract for Server {
     /// Setup a journalist. This corresponds to step 3.1 in the spec.
     ///
     /// The newsroom verifies and signs the journalist's enrollment, then
     /// stores it so the journalist can later replenish ephemeral keys and be
     /// served to sources.
-    pub fn setup_journalist(
+    ///
+    /// Danger! The signing step must happen offline and with out of band verification!
+    fn add_journalist_to_roster(
         &mut self,
-        request: JournalistSetupRequest,
+        signed: SignedJournalistEnrollmentBundle,
     ) -> Result<JournalistSetupResponse, Error> {
-        let newsroom_keys = self
-            .newsroom_keys
-            .as_ref()
-            .ok_or_else(|| anyhow!("Newsroom keys not found in session"))?;
-
-        let response = request
-            .sign(newsroom_keys)
-            .map_err(|_| anyhow!("Invalid signature on longterm keys"))?;
+        let nr_key = self.newsroom_verifying_key()?;
+        nr_key.verify(
+            &signed.enrollment.verification_key.into_bytes(),
+            &signed.sig,
+        )?;
 
         self.journalists.insert(
-            request.enrollment.verification_key.into_bytes(),
+            signed.enrollment.verification_key.into_bytes(),
             EnrolledJournalist {
-                enrollment: request.enrollment,
-                nr_sig: response.sig,
+                enrollment: signed.enrollment,
+                nr_sig: signed.sig,
             },
         );
 
-        Ok(response)
+        Ok(JournalistSetupResponse { sig: signed.sig })
     }
 
     /// Handle journalist ephemeral key replenishment. This corresponds to step 3.2 in the spec.
@@ -137,10 +102,10 @@ impl Server {
     ///
     /// Returns an error if the journalist is not enrolled, or if any bundle
     /// signature fails verification.
-    pub fn handle_ephemeral_key_request(
+    fn upload_journalist_ephemeral_keys(
         &mut self,
         request: JournalistEphemeralKeyRequest,
-    ) -> Result<usize, Error> {
+    ) -> Result<JournalistEphemeralKeyResponse, Error> {
         // Verify against the enrolled key from our own storage
         let vk_j = self
             .journalists
@@ -159,29 +124,9 @@ impl Server {
             .or_default();
         stored.extend(request.bundles);
 
-        Ok(stored.len())
-    }
-
-    /// Check if a journalist with the given verifying key is enrolled
-    pub fn is_enrolled(&self, verifying_key: &VerifyingKey) -> bool {
-        self.journalists.contains_key(&verifying_key.into_bytes())
-    }
-
-    /// Get the ephemeral key count for a journalist
-    pub fn ephemeral_keys_count(&self, verifying_key: &VerifyingKey) -> usize {
-        self.ephemeral_keys
-            .get(&verifying_key.into_bytes())
-            .map_or(0, |keys| keys.len())
-    }
-
-    /// Check if a journalist has ephemeral keys available
-    pub fn has_ephemeral_keys(&self, verifying_key: &VerifyingKey) -> bool {
-        self.ephemeral_keys_count(verifying_key) > 0
-    }
-
-    /// Check if a message exists with the given ID
-    pub fn has_message(&self, message_id: &Uuid) -> bool {
-        self.messages.contains_key(message_id)
+        Ok(JournalistEphemeralKeyResponse {
+            stored: stored.len(),
+        })
     }
 
     /// Serve the newsroom verifying key, the FPF signature over it, and the
@@ -190,10 +135,10 @@ impl Server {
     /// # Errors
     ///
     /// Returns an error if the newsroom keys or FPF signature are not available.
-    pub fn handle_welcome(&self) -> Result<WelcomeBundle, Error> {
+    fn handle_welcome(&self) -> Result<WelcomeBundle, Error> {
         let newsroom_verifying_key = self
             .newsroom_verifying_key()
-            .ok_or_else(|| anyhow!("Newsroom keys not found"))?;
+            .map_err(|_| anyhow!("Newsroom keys not found"))?;
         let fpf_sig = self
             .signature
             .ok_or_else(|| anyhow!("FPF signature not found"))?;
@@ -220,10 +165,7 @@ impl Server {
     ///
     /// Note: the returned bundles are permanently removed from each
     /// journalist's ephemeral key pool.
-    pub fn handle_journalist_ephemeral_keys<R: Rng + CryptoRng>(
-        &mut self,
-        rng: &mut R,
-    ) -> Vec<JournalistEphemeralKeys> {
+    fn serve_journalist_ephemeral_keys(&mut self) -> Result<Vec<JournalistEphemeralKeys>, Error> {
         let mut responses = Vec::new();
 
         for (journalist_id, enrolled) in self.journalists.iter() {
@@ -234,7 +176,7 @@ impl Server {
             else {
                 continue;
             };
-            let index = rng.random_range(0..bundles.len());
+            let index = self.rng.random_range(0..bundles.len());
 
             responses.push(JournalistEphemeralKeys {
                 vk: enrolled.enrollment.verification_key,
@@ -242,33 +184,24 @@ impl Server {
             });
         }
 
-        responses
+        Ok(responses)
     }
 
     /// Handle message submission (step 6 for sources, step 9 for journalists)
     ///
     /// Stores the envelope under a freshly generated random message ID and
     /// returns the ID.
-    pub fn handle_message_submit<R: Rng + CryptoRng>(
-        &mut self,
-        message: Envelope,
-        rng: &mut R,
-    ) -> Uuid {
-        let mut bytes = [0u8; 16];
-        rng.fill_bytes(&mut bytes);
-        let message_id = uuid::Builder::from_random_bytes(bytes).into_uuid();
-
-        self.messages.insert(message_id, message);
-
-        message_id
+    /// Note: a real server should not return the UUID. The source should not be
+    /// able to fetch their own message.
+    fn handle_message_submit(&mut self, message: Envelope) -> Result<Uuid, Error> {
+        self.message_submit_internal(message)
     }
 
     /// Compute "hints"/challenges for message id fetch request (step 7)
-    pub fn handle_request_challenges<R: Rng + CryptoRng>(
-        &self,
+    fn handle_request_challenges(
+        &mut self,
         _request: MessageChallengeFetchRequest,
-        rng: &mut R,
-    ) -> MessageChallengeFetchResponse {
+    ) -> Result<MessageChallengeFetchResponse, ServerApiError> {
         let total_challenges: usize = MAX_MESSAGES;
         // Note that a real server would load these from a database rather than a
         // map in memory
@@ -278,16 +211,108 @@ impl Server {
             .take(total_challenges)
             .map(|(uuid, envelope)| (*uuid.as_bytes(), envelope))
             .collect();
-        let messages = compute_fetch_challenges(rng, &entries, total_challenges);
+        let messages = compute_fetch_challenges(&mut self.rng, &entries, total_challenges);
 
-        MessageChallengeFetchResponse {
+        Ok(MessageChallengeFetchResponse {
             count: total_challenges,
             messages,
-        }
+        })
     }
 
     /// Handle message fetch request (step 8 and 10)
-    pub fn handle_message_fetch(&self, request: MessageFetchRequest) -> Option<Envelope> {
-        self.messages.get(&request.message_id).cloned()
+    fn handle_message_fetch(
+        &self,
+        request: MessageFetchRequest,
+    ) -> Result<Option<Envelope>, Error> {
+        Ok(self.messages.get(&request.message_id).cloned())
+    }
+
+    /// Returns the newsroom verifying key, if one has been generated.
+    fn newsroom_verifying_key(&self) -> Result<VerifyingKey, anyhow::Error> {
+        self.newsroom_keys
+            .as_ref()
+            .map(|keys| keys.verifying_key())
+            .ok_or(anyhow!("Missing NR key"))
+    }
+
+    // Offline signing, simulated online for test purposes
+    #[cfg(feature = "testing")]
+    fn sign_journalist_enrollment(
+        &mut self,
+        request: JournalistSetupRequest,
+    ) -> Result<SignedJournalistEnrollmentBundle, anyhow::Error> {
+        let newsroom_keys = self
+            .newsroom_keys
+            .as_ref()
+            .ok_or_else(|| anyhow!("Newsroom keys not found in session"))?;
+
+        let response = request
+            .sign(newsroom_keys)
+            .map_err(|_| anyhow!("Failed to sign longterm keys"))?;
+
+        Ok(response)
+    }
+}
+
+impl Server {
+    /// Create a new server session with newsroom keys and (if available) the
+    /// FPF signature over the newsroom verifying key.
+    /// The server requires a secure randomness source; for demo purposes, allow Rng
+    /// initialization via seed.
+    pub fn with_newsroom_keys(
+        newsroom_keys: NewsroomKeyPair,
+        signature: Option<Signature<FpfOnNewsroom>>,
+        rand_seed: u64,
+    ) -> Self {
+        Self {
+            rng: ChaCha20Rng::seed_from_u64(rand_seed),
+            newsroom_keys: Some(newsroom_keys),
+            signature,
+            journalists: HashMap::new(),
+            ephemeral_keys: HashMap::new(),
+            messages: HashMap::new(),
+        }
+    }
+
+    /// Set the FPF signature for the newsroom
+    pub fn set_fpf_signature(&mut self, signature: Signature<FpfOnNewsroom>) {
+        self.signature = Some(signature);
+    }
+
+    pub fn fpf_signature(&self) -> Option<Signature<FpfOnNewsroom>> {
+        self.signature
+    }
+
+    /// Check if a journalist with the given verifying key is enrolled
+    pub fn is_enrolled(&self, verifying_key: &VerifyingKey) -> bool {
+        self.journalists.contains_key(&verifying_key.into_bytes())
+    }
+
+    /// Get the ephemeral key count for a journalist
+    pub fn ephemeral_keys_count(&self, verifying_key: &VerifyingKey) -> usize {
+        self.ephemeral_keys
+            .get(&verifying_key.into_bytes())
+            .map_or(0, |keys| keys.len())
+    }
+
+    /// Check if a journalist has ephemeral keys available
+    pub fn has_ephemeral_keys(&self, verifying_key: &VerifyingKey) -> bool {
+        self.ephemeral_keys_count(verifying_key) > 0
+    }
+
+    /// Check if a message exists with the given ID
+    pub fn has_message(&self, message_id: &Uuid) -> bool {
+        self.messages.contains_key(message_id)
+    }
+
+    // Returns uuid (testing)
+    fn message_submit_internal(&mut self, message: Envelope) -> Result<Uuid, Error> {
+        let mut bytes = [0u8; 16];
+        self.rng.fill_bytes(&mut bytes);
+        let message_id = uuid::Builder::from_random_bytes(bytes).into_uuid();
+
+        self.messages.insert(message_id, message);
+
+        Ok(message_id)
     }
 }
