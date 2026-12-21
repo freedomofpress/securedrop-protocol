@@ -152,7 +152,7 @@ The public API consists of four requests. All are unauthenticated and stateless.
 
 | Request                  | Sent by                    | Server response                                                             | Described in               |
 | ------------------------ | -------------------------- | --------------------------------------------------------------------------- | -------------------------- |
-| `RequestKeys()`          | Sender, Receiver           | (`WelcomeBundle`, `Roster`)                                                 | [Step 4], [Step 5]         |
+| `RequestKeys()`          | Sender, Receiver           | (`WelcomeBundle` and `Roster`)                                              | [Step 4], [Step 5]         |
 | `SendMessage(C_S, X, Z)` | Sender, once per recipient | Stores the ciphertexts and message delivery hint, or rejects the submission | [Step 6]                   |
 | `RequestMessages()`      | Receiver                   | `MAX_MESSAGES` challenges $challs$                                          | [Step 7][message-fetching] |
 | `GetMessage(cid)`        | Receiver                   | The ciphertext tuple $C_S$ stored under message ID $cid$                    | [Step 7][message-fetching] |
@@ -219,9 +219,11 @@ The common key objects are defined below.
 opaque VerificationKey[32]; /* Ed25519 */
 opaque FetchPublicKey[32]; /* ristretto255 */
 opaque PKEPublicKey[1216]; /* SD-PKE: X-Wing */
+opaque DHAKEMPublicKey[32];
+opaque MLKEM768PublicKey[1184];
 struct {
-  opaque dhakem[32];
-  opaque mlkem768[1184];
+  DHAKEMPublicKey dhakem_pk;
+  MLKEM768PublicKey mlkem768_pk;
 } APKEPublicKey; /* SD-APKE */
 
 opaque Signature[64]; /* Ed25519 */
@@ -258,14 +260,13 @@ enum {
   active(1),
   expired(2),
   revoked(3),
-  (255)
-} Status;
+} JournalistStatus;
 
 struct {
   VerificationKey vk; /* vk_J^{sig} */
   FetchPublicKey fetch_pk; /* pk_J^{fetch} */
   APKEPublicKey apke_pk; /* pk_J^{APKE} */
-  Status status; /* status_J */
+  JournalistStatus status; /* status_J */
   Signature newsroom_sig; /* σ_NR^J */
   Signature journalist_sig; /* σ_J */
   optional<SignedKeyBundle> bundle; /* bundle_J */
@@ -274,18 +275,17 @@ struct {
 enum {
   ok(0),
   unavailable(1),
-  (255)
-} Availability;
+} RosterAvailability;
 
 struct {
-  Availability availability;
+  RosterAvailability availability;
   RosterEntry entries<0..2^32-1>;
 } Roster;
 ```
 
 If `availability` is `unavailable`, the server MUST omit the `bundle` from every `RosterEntry`.
 
-Enrolled journalists MUST be present in the roster with exactly one active entry. Expired (scheduled rotation or unenrollment) or revoked (lost or compromised) journalists MUST also be present for `MESSAGE_RETENTION` epochs after their last status change (see [config]). The server records the latest status change epoch for each entry; it is not serialized.
+Enrolled journalists MUST be present in the roster with exactly one active entry. Expired (scheduled rotation or unenrollment) or revoked (lost or compromised) journalists MUST also be present while $`\text{Epoch}(t) \leq e + \text{MESSAGE\_RETENTION}`$, where $t$ is the current time and $e$ is the epoch of their last status change (see [config]). The server records the latest status change epoch for each entry; it is not serialized.
 
 In the specification, a roster entry is written as $`(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J, bundle_J)`$. Let $`roster_{active} \subseteq roster`$ be the set of entries where $`status_J = \texttt{active}`$.
 
@@ -459,7 +459,7 @@ When receiving a signed key bundle for a journalist at time `t`, the server MUST
 
 If these conditions hold, the server stores the signed key bundle for the given epoch $`e`$. Signatures MUST be checked before the bundle epoch to ensure the server never acts on unauthenticated data. Only one journalist bundle for each epoch must be stored; storing multiple without deletion serves no additional benefit on forward secrecy. The server does not need to subtract `SKEW_nr` from the acceptable range's lower bound, since a bundle with an expired epoch will never be served. Servers MAY respond to journalists with a summary of which bundles were accepted.
 
-These keys are used by other participants to address messages to the journalist. A journalist MUST retain a short-lived keypair while messages encrypted to the key may still be stored on the server (for $`\text{MESSAGE\_RETENTION}`$ epochs) and MUST delete the keypair after for forward secrecy (see [config]).
+These keys are used by other participants to address messages to the journalist. For a short-lived keypair valid in epoch $`e`$, a journalist MUST retain it through epoch $`e + \text{MESSAGE\_RETENTION}`$ and MUST delete it once $`\text{Epoch}(t) > e + \text{MESSAGE\_RETENTION}`$ for forward secrecy (see [config]).
 
 For each key bundle $i$:[^11]
 
@@ -870,7 +870,7 @@ Then, for some message $m$, and $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{
 
 For message $m$, the sender:
 
-1. $`rcpts \gets \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch}) : (vk_J^{sig}, pk_J^{fetch}, \_, \_, \_, \_, bundle_J) \in roster_{active}, bundle_J \neq \bot \}`$
+1. $`rcpts \gets \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch}) : (vk_J^{sig}, pk_J^{fetch}, \_, \_, \_, \_, bundle_J) \in roster_{active}, bundle_J \neq \bot, bundle_J = (\_, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, \_) \}`$
 2. **Reply case:** A journalist $J$ replaces their own entry, holding key bundle $i$, with the key bundle and fetching key of the source $R$ to whom they are replying:
    1. $`rcpts \gets rcpts \setminus \{(pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, pk_J^{fetch})\}`$
    2. $`rcpts \gets rcpts \cup \{(pk_R^{APKE}, pk_R^{PKE}, pk_R^{fetch})\}`$
@@ -891,7 +891,7 @@ For message $m$, the sender:
 The server MUST reject a `SendMessage` submission if its $database$ has reached `MAX_MESSAGES` messages.
 
 > [!NOTE]
-> Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and returning $`roster.status = \texttt{unavailable}`$ in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
+> Rejecting submissions reveals that the server is at `MAX_MESSAGES`, and returning $`roster.availability = \texttt{unavailable}`$ in [step 5][fetched] reveals that it is within one message per active journalist of `MAX_MESSAGES`. This is accepted because the alternative, silently accepting and dropping submissions, could result in loss of a legitimate source message.
 >
 > The check in [step 5][fetched] does not reserve capacity: senders who request keys concurrently may each be served key bundles when capacity is not available for all their messages. This may lead to a case
 > in which the server rejects the later submissions, possibly after storing only some of a sender's per-recipient ciphertexts.
@@ -1031,7 +1031,7 @@ Implementors MUST mitigate timing attacks via the API that could leak the number
 
 ### Message formats
 
-Implementors MUST implement robust message-parsing and are expected to gracefully handle malformed plaintext and ciphertext messages, both at the server and on the client.
+Implementors MUST implement robust message-parsing and are expected to gracefully handle malformed plaintext and ciphertext messages, both at the server and on the client. In particular, the formats defined here are complete and MUST be parsed strictly. For example, unless otherwise specified, undefined enum values MUST be rejected.
 
 #### Plaintext
 
