@@ -395,7 +395,7 @@ $`\sigma_{FPF}^{rot} = \text{SIG.Sign}(sk_{FPF}^{sig}, \texttt{fpf-sig-rot} \Ver
 
 where $e_{end}$ is encoded as an [`Epoch`][objects].
 
-The newsroom SHOULD include the `rotation` field in the [welcome bundle] until the end of epoch $e_{end}$ to allow source and message continuity. A rotation after a loss or compromise ends any rotation period; the server MUST not include the `rotation` field after.
+The newsroom SHOULD include the `rot` field in the [welcome bundle] until the end of epoch $e_{end}$ to allow source and message continuity. A rotation after a loss or compromise ends any rotation period; the server MUST not include the `rot` field after.
 
 #### Protocol Step 3: Journalist setup
 
@@ -764,7 +764,7 @@ Then at each party's current time `t`:
 On `RequestKeys`, the server:
 
 1. $`wb \gets (vk_{NR}^{sig}, \sigma_{FPF}^{NR}, rot)`$ where $rot = \bot$ outside a [newsroom key rotation](#newsroom-key-rotation)
-2. For all journalists $J$:
+2. Set $`roster.entries \gets \emptyset`$, then for all journalists $J$:
    1. If $status_J = \texttt{active}$, set $bundle_J$ to the key bundle with epoch $`e = \text{Epoch}(t)`$ else $bundle_J \gets \bot$
    2. $`roster.entries \gets roster.entries \cup \{(vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J, bundle_J)\}`$[^10]
 3. If $`\lvert database \rvert + \lvert roster_{active} \rvert \gt \text{MAX\_MESSAGES}`$: sets $`roster.availability \gets \texttt{unavailable}`$ and $`bundle_J \gets \bot`$ for every entry
