@@ -216,17 +216,17 @@ Source keys:
 The common key objects are defined below.
 
 ```
-opaque VerificationKey[32]; /* Ed25519 */
-opaque FetchPublicKey[32]; /* ristretto255 */
-opaque PKEPublicKey[1216]; /* SD-PKE: X-Wing */
+opaque VerificationKey[32];  /* Ed25519 */
+opaque FetchPublicKey[32];  /* ristretto255 */
+opaque PKEPublicKey[1216];  /* SD-PKE: X-Wing */
 opaque DHAKEMPublicKey[32];
 opaque MLKEM768PublicKey[1184];
 struct {
   DHAKEMPublicKey dhakem_pk;
   MLKEM768PublicKey mlkem768_pk;
-} APKEPublicKey; /* SD-APKE */
+} APKEPublicKey;  /* SD-APKE */
 
-opaque Signature[64]; /* Ed25519 */
+opaque Signature[64];  /* Ed25519 */
 
 uint32 Epoch;
 ```
@@ -239,12 +239,12 @@ The newsroom instance's identity, FPF's endorsement over it, and optionally the 
 struct {
   VerificationKey vk;  /* vk_{NR}^{sig} */
   Signature fpf_sig;  /* σ_FPF^NR */
-  optional<Rotation> rot; /* optional<T> is defined in "Message Formats" */
+  optional<Rotation> rot;  /* optional<T> is defined in "Message Formats" */
 } WelcomeBundle;
 
 struct {
   VerificationKey prev_vk;  /* vk_{NR,prev}^{sig} */
-  Epoch end; /* e_{end} */
+  Epoch end;  /* e_{end} */
   Signature fpf_rot_sig;  /* σ_FPF^rot */
 } Rotation;
 ```
@@ -263,13 +263,13 @@ enum {
 } RosterEntryStatus;
 
 struct {
-  VerificationKey vk; /* vk_J^{sig} */
-  FetchPublicKey fetch_pk; /* pk_J^{fetch} */
-  APKEPublicKey apke_pk; /* pk_J^{APKE} */
-  RosterEntryStatus status; /* status_J */
-  Signature newsroom_sig; /* σ_NR^J */
-  Signature journalist_sig; /* σ_J */
-  optional<SignedKeyBundle> bundle; /* bundle_J; optional<T> is defined in "Message Formats" */
+  VerificationKey vk;  /* vk_J^{sig} */
+  FetchPublicKey fetch_pk;  /* pk_J^{fetch} */
+  APKEPublicKey apke_pk;  /* pk_J^{APKE} */
+  RosterEntryStatus status;  /* status_J */
+  Signature newsroom_sig;  /* σ_NR^J */
+  Signature journalist_sig;  /* σ_J */
+  optional<SignedKeyBundle> bundle;  /* bundle_J; optional<T> is defined in "Message Formats" */
 } RosterEntry;
 
 enum {
@@ -295,11 +295,11 @@ A journalist's [key bundle] and epoch, signed under their long-term signing key.
 
 ```
 struct {
-  Signature sig; /* σ_{J,i} */
-  APKEPublicKey apke_pk; /* pk_{J,i}^{APKE_E} */
-  PKEPublicKey pke_pk; /* pk_{J,i}^{PKE_E} */
-  Epoch epoch; /* e_{J,i} */
-} SignedKeyBundle; /* 64 + (32 + 1184) + 1216 + 4 = 2500 bytes */
+  Signature sig;  /* σ_{J,i} */
+  APKEPublicKey apke_pk;  /* pk_{J,i}^{APKE_E} */
+  PKEPublicKey pke_pk;  /* pk_{J,i}^{PKE_E} */
+  Epoch epoch;  /* e_{J,i} */
+} SignedKeyBundle;  /* 64 + (32 + 1184) + 1216 + 4 = 2500 bytes */
 ```
 
 ### Key setup steps
@@ -1042,10 +1042,10 @@ In addition to the key, signature, and epoch types defined in the
 define once, to avoid confusing or circular references at the format level.
 
 ```
-ENVELOPE_LEN = 100_000 /* per "Config" */
-PT_LEN = ENVELOPE_LEN - 3552 /* APKE/PKE overhead + ristretto points X and Z */
-MAX_CONTENT_LEN = PT_LEN - 4 /* length prefix */
-MAX_MESSAGE_LEN = MAX_CONTENT_LEN - 1248 /* SenderKeys prefix */
+ENVELOPE_LEN = 100_000  /* per "Config" */
+PT_LEN = ENVELOPE_LEN - 3552  /* APKE/PKE overhead + ristretto points X and Z */
+MAX_CONTENT_LEN = PT_LEN - 4  /* length prefix */
+MAX_MESSAGE_LEN = MAX_CONTENT_LEN - 1248  /* SenderKeys prefix */
 
 opaque MLKEM768Ciphertext[1088];
 opaque XWingCiphertext[1120];
