@@ -163,13 +163,22 @@ However, downgrade prevention is limited by:
 
 #### Version rollouts
 
-The [protocol](./protocol.md) describes the client and server behavior in terms of the pinned `VERSION` and `SUPPORTED_VERSIONS` configuration. During a version bump:
+The [protocol](./protocol.md) describes the client and server behavior in terms of the pinned `VERSION` and `SUPPORTED_VERSIONS` configuration. The following describes the process of a version rollout, using a bump from version $1$ to $2$ as an example:
 
-1. FPF builds new client and server software with the new version to `SUPPORTED_VERSIONS`. Journalists sign their long-term keys and sign new key bundles with all versions in `SUPPORTED_VERSIONS`, allowing the server to store the new versions' keys. Routine version updates do not require manual verification. Revoked versions require new long-term keys and re-enrollment. Clients will still encrypt with the current `VERSION`.
-2. Set `VERSION` to the new version, and distribute new client and server code. Updated senders encrypt at the new version, and clients that have not yet received updates encrypt to the previous version, in `SUPPORTED_VERSIONS`.
-3. Once messages at the previous version are no longer stored on the server, remove it from `SUPPORTED_VERSIONS`. The server MUST delete roster entries and bundles with the previous version, and receivers will discard messages at that version.
+1. Add the new version $2$ to `SUPPORTED_VERSIONS` to allow for new journalists' keys.
+   1. FPF builds and releases new client and server software with the new `SUPPORTED_VERSIONS = [1, 2]`.
+   2. Updated journalists re-sign their existing long-term encryption keys (or new ones, if the version changes their types) with their existing verification key and generate and sign new key bundles with the new version, allowing the server to store the next versions' keys.
+   3. Senders still encrypt with the current `VERSION`.
+   4. Sources MAY choose to send a message at the current `VERSION` that contains their new public keys derived with the new version. This links their identity across the update.
+2. Set `VERSION` to the new version and allow clients to update.
+   1. FPF distributes new client and server code with updated `VERSION`.
+   2. Updated senders MUST encrypt at the new version. Outdated clients encrypt to the previous version, in `SUPPORTED_VERSIONS`.
+   3. Receivers accept messages in both `SUPPORTED_VERSIONS`. Sources receiving messages solve message fetching challenges with keys derived from all versions in `SUPPORTED_VERSIONS`, and decrypt messages with the version of the fetch key that solved the challenge.
+3. Once messages at the previous version are no longer retained on the server, remove it from `SUPPORTED_VERSIONS`.
+   1. FPF distributes software with the old version removed from `SUPPORTED_VERSIONS`.
+   2. The server MUST delete roster entries and bundles with the previous version, and receivers MUST discard messages at versions no longer present in `SUPPORTED_VERSIONS`.
 
-If a version is revoked due to cryptographic weakness, perform all three steps at the same time. This results in clients failing to send until journalists have generated and updated new keys, and sources may not be linkable because their source keys will also change.
+If a version is revoked due to cryptographic weakness, perform all three rollout steps at the same time, and re-enroll all journalists by rotating long-term keys and performing manual verification. Clients will fail to send messages until journalists have generated and updated new keys since they MUST send to keys at the pinned `VERSION`, and sources MUST NOT link their new keys to their previous keys, in case their previous keys are compromised.
 
 ### More hardening
 

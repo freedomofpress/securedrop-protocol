@@ -167,14 +167,14 @@ The protocol is defined with a single integer version that identifies the crypto
 - Breaking changes in the wire and encoding formats of any message
 - The cryptographic suite used for the SD-PKE and SD-APKE ciphertexts.
 
-The version is never transmitted in cleartext: it is encoded as a [`Version`][objects] and bound to every message through the HPKE `info` parameter of both the [SD-PKE] and [SD-APKE] ciphertexts. We assume that client software is synchronized through regular updates and the server and client software pins `VERSION` and `SUPPORTED_VERSIONS` (see [config]). `SUPPORTED_VERSIONS` includes the current `VERSION` and any previous versions to allow for an update rollout transition, and to allow message decryption for messages still on the server.
+A version can either be updated to a newer version, or revoked. Revoking a version can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. If a version is revoked because of cryptographic weakness, messages encrypted with that version MUST be discarded and both long-term and short-lived keys MUST be rotated (see [rotation][step 3.3] for journalists and [source key derivation][step 4] for sources).
+
+The version is never transmitted in cleartext: it is encoded as a [`Version`][objects] and bound to every message through the HPKE `info` parameter of both the [SD-PKE] and [SD-APKE] ciphertexts. We assume that client software is synchronized through regular updates and the server and client software pins `VERSION` and `SUPPORTED_VERSIONS` (see [config]). `SUPPORTED_VERSIONS` includes the current `VERSION` and previous versions to allow successful encryption and decryption of messages still on the server during a version update. Source keys are rotated automatically with a version bump and MAY be linked with an application-level message binding the identities during a routine update. Journalists' long-term encryption keys are regenerated only if the version change their types. Since a journalists' verification key stays the same, the newsroom does not require manual verification. For details on a rotation procedure, see [version rollouts](./README.md#version-rollouts).
 
 - Senders MUST encrypt with the pinned `VERSION` and MUST only encrypt to journalist keys signed under `VERSION`.
 - Receivers MUST discard messages whose version is not in `SUPPORTED_VERSIONS`.
 - Journalists MUST sign long-term keys and key bundles under each version in `SUPPORTED_VERSIONS`. Journalists MUST retain key pairs for each version in `SUPPORTED_VERSIONS`.
-- The server accepts roster entries and bundles at any `SUPPORTED_VERSIONS` (to allow for rollout transitions), and MUST delete any keys for other versions.
-
-A version can either be updated to a newer version, or revoked. Revoking a version requires discarding messages and can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. If a version is revoked because of cryptographic weakness, all keys MUST be rotated (following [rotation][step 3.3] for journalists and bumping KDF tags for sources.)
+- The server accepts roster entries and bundles at any `SUPPORTED_VERSIONS` (to allow for transitions in version rollout), and MUST delete any keys for other versions.
 
 See [Protocol versioning](./README.md#protocol-versioning) for version rollouts and security considerations.
 
@@ -531,24 +531,25 @@ The 16-byte BIP39 entropy is used directly as the master key $mk$. From $mk$,
 four private keys are derived using a domain-separated KDF,
 instantiated as [HKDF-SHA256][RFC 5869] with $mk$ as the input keying material,
 the fixed ASCII application-specific salt `securedrop-source-v1` as
-the `salt` parameter, the per-key label below concatenated with $NR$ (see [newsroom id]) as the `info` parameter, and an
+the `salt` parameter, the per-key label below concatenated with $NR$ (see [newsroom id]) and [version][version] as the `info` parameter, and an
 output length of $n$ bits as required by each consumer:
 
 - 256 bits for $sk_S^{APKE}(\text{DH})$ and $sk_S^{PKE}$
 - 512 bits for $sk_S^{fetch}$ and $sk_S^{APKE}(\text{ML-KEM})$
 
-All source keys are long-term, fully determined by the passphrase, and unlinkable across different newsrooms.
+All source keys are long-term, fully determined by the passphrase and version, and unlinkable across different newsrooms.
 
-| Source                                                                                      |
-| ------------------------------------------------------------------------------------------- |
-| $`wb, \_ \gets \texttt{RequestKeys}()`$; verify per [step 5]                                |
-| $`NR \gets \text{SHA-256}(\texttt{securedrop-nr-v1} \Vert vk_{NR}^{sig})`$                  |
-| $`mk \gets \text{BIP39.Entropy}(passphrase)`$                                               |
-| $`sk_S^{fetch} \gets \text{KDF}(mk, \texttt{sourcefetchkey} \Vert NR)`$                     |
-| $`sk_S^{APKE}(\text{DH}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-dh} \Vert NR)`$         |
-| $`sk_S^{APKE}(\text{ML-KEM}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-mlkem} \Vert NR)`$  |
-| $`sk_S^{PKE} \gets \text{KDF}(mk, \texttt{sourcePKEkey} \Vert NR)`$                         |
-| If $NR_{prev}$ exists, compute $sk_{S,prev}^{fetch}, sk_{S,prev}^{APKE}, sk_{S,prev}^{PKE}$ |
+| Source                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------- |
+| $`wb, \_ \gets \texttt{RequestKeys}()`$; verify per [step 5]                                                                                |
+| $`NR \gets \text{SHA-256}(\texttt{securedrop-nr-v1} \Vert vk_{NR}^{sig})`$                                                                  |
+| $`mk \gets \text{BIP39.Entropy}(passphrase)`$                                                                                               |
+| $`sk_S^{fetch} \gets \text{KDF}(mk, \texttt{sourcefetchkey} \Vert NR \Vert \texttt{VERSION})`$                                              |
+| $`sk_S^{APKE}(\text{DH}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-dh} \Vert NR \Vert \texttt{VERSION})`$                                  |
+| $`sk_S^{APKE}(\text{ML-KEM}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-mlkem} \Vert NR \Vert \texttt{VERSION})`$                           |
+| $`sk_S^{PKE} \gets \text{KDF}(mk, \texttt{sourcePKEkey} \Vert NR \Vert \texttt{VERSION})`$                                                  |
+| If $NR_{prev}$ exists, compute $sk_{S,prev}^{fetch}, sk_{S,prev}^{APKE}, sk_{S,prev}^{PKE}$                                                 |
+| For each $`v \in \texttt{SUPPORTED\_VERSIONS} \setminus \{\texttt{VERSION}\}`$, compute $sk_{S,v}^{fetch}, sk_{S,v}^{APKE}, sk_{S,v}^{PKE}$ |
 
 $\text{BIP39.Entropy}()$ parses the mnemonic and returns the 16-byte entropy, or
 returns $\bot$ if the checksum fails to verify.
@@ -798,7 +799,7 @@ On `RequestKeys`, the server:
 1. $`wb \gets (vk_{NR}^{sig}, \sigma_{FPF}^{NR}, rot)`$ where $rot = \bot$ outside a [newsroom key rotation](#newsroom-key-rotation)
 2. Set $`roster.entries \gets \emptyset`$, then for all journalists $J$ and each $`version \in \texttt{SUPPORTED\_VERSIONS}`$ for which $J$ has stored long-term keys:
    1. If $status_J = \texttt{active}$, set $bundle_J$ to the key bundle with epoch $`e = \text{Epoch}(t)`$ signed under $version$ else $bundle_J \gets \bot$
-   2. $`roster.entries \gets roster.entries \cup \{(version, vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J, bundle_J)\}`$[^10]
+   2. $`roster.entries \gets roster.entries \cup \{(version, vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J, bundle_J)\}`$
 3. If $`\lvert database \rvert + \lvert roster_{active} \rvert \gt \text{MAX\_MESSAGES}`$: sets $`roster.availability \gets \texttt{unavailable}`$ and $`bundle_J \gets \bot`$ for every entry
 4. Else sets $`roster.availability \gets \texttt{ok}`$
 5. Sends $`wb, roster`$ to the sender
@@ -973,20 +974,21 @@ The server returns a fixed number of challenge pairs with the encryption ID and 
 A receiver knows their own keys, the newsroom's verification key $vk_{NR}^{sig}$, and
 the verified $roster$ they previously [fetched].
 
-|                                  | Source                                                                            | Journalist                  |
-| -------------------------------- | --------------------------------------------------------------------------------- | --------------------------- |
-| From $wb$ ([fetched])            | $vk_{NR}^{sig}$                                                                   | $vk_{NR}^{sig}$             |
-| From $wb$ ([fetched]) (optional) | $vk_{NR,prev}^{sig}$                                                              | $vk_{NR,prev}^{sig}$        |
-| Holds                            | $pk_R^{APKE}$                                                                     | $pk_{R,i}^{APKE} \forall i$ |
-|                                  | $pk_R^{PKE}$                                                                      | $pk_{R,i}^{PKE} \forall i$  |
-|                                  | $pk_R^{fetch}$                                                                    | $pk_R^{fetch}$              |
-|                                  | $sk_R^{APKE}$                                                                     | $sk_{R,i}^{APKE} \forall i$ |
-|                                  | $sk_R^{PKE}$                                                                      | $sk_{R,i}^{PKE} \forall i$  |
-|                                  | $sk_R^{fetch}$                                                                    | $sk_R^{fetch}$              |
-| Holds (rotation period)          | $sk_{R,prev}^{fetch}, pk_{R,prev}^{fetch}, sk_{R,prev}^{PKE}, sk_{R,prev}^{APKE}$ |                             |
-| Fetched ([RequestKeys][fetched]) | $roster$                                                                          | $roster$                    |
+|                                  | Source                                                                                                      | Journalist                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------- |
+| From $wb$ ([fetched])            | $vk_{NR}^{sig}$                                                                                             | $vk_{NR}^{sig}$             |
+| From $wb$ ([fetched]) (optional) | $vk_{NR,prev}^{sig}$                                                                                        | $vk_{NR,prev}^{sig}$        |
+| Holds                            | $pk_R^{APKE}$                                                                                               | $pk_{R,i}^{APKE} \forall i$ |
+|                                  | $pk_R^{PKE}$                                                                                                | $pk_{R,i}^{PKE} \forall i$  |
+|                                  | $pk_R^{fetch}$                                                                                              | $pk_R^{fetch}$              |
+|                                  | $sk_R^{APKE}$                                                                                               | $sk_{R,i}^{APKE} \forall i$ |
+|                                  | $sk_R^{PKE}$                                                                                                | $sk_{R,i}^{PKE} \forall i$  |
+|                                  | $sk_R^{fetch}$                                                                                              | $sk_R^{fetch}$              |
+| Holds (rotation period)          | $sk_{R,prev}^{fetch}, pk_{R,prev}^{fetch}, sk_{R,prev}^{PKE}, sk_{R,prev}^{APKE}$                           |                             |
+| Holds (version transition)       | $sk_{R,v}^{fetch}, pk_{R,v}^{fetch}, sk_{R,v}^{PKE}, sk_{R,v}^{APKE}$ for each $v \in$ `SUPPORTED_VERSIONS` |                             |
+| Fetched ([RequestKeys][fetched]) | $roster$                                                                                                    | $roster$                    |
 
-Let $`N \gets (NR)`$ and $SK \gets (sk_R^{fetch})$. If the receiver computed $NR_{prev}$ in [step 5], set $`N \gets (NR,NR_{prev})`$ and, for a source, $SK \gets (sk_R^{fetch}, sk_{R,prev}^{fetch})$.
+Let $`N \gets (NR)`$ and $SK \gets (sk_R^{fetch})$. If the receiver computed $NR_{prev}$ in [step 5], set $`N \gets (NR,NR_{prev})`$ and, for a source, $SK \gets (sk_R^{fetch}, sk_{R,prev}^{fetch})$. A source will also extend $SK$ with $(sk_{R,v}^{fetch})$ for all additional versions $v$ in `SUPPORTED_VERSIONS`.
 
 | Server                                                  |                                                | Receiver                                                       |
 | ------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
@@ -1034,11 +1036,10 @@ The receiver initializes $`fetched \gets \emptyset`$ before its first `RequestMe
 On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
 
 1. $`(ct^{APKE}, ct^{PKE}) \gets C_{S_k}`$
-   - If source: select the key set $`(sk_R^{PKE}, sk_R^{APKE}, pk_R^{fetch})`$ derived with the same $NR$ as $`sk_{cid}`$.
+   - If source: select the key set $`(sk_R^{PKE}, sk_R^{APKE}, pk_R^{fetch})`$ derived with the same $NR$ and version $v$ as $`sk_{cid}`$.
 2. Recovers the sender's SD-APKE public key and the message version from the metadata ciphertext:
-   - If source, then $`\forall v \in \texttt{SUPPORTED\_VERSIONS}`$ in descending order:
-     1. $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, v)`$
-     2. If $pk_S^{APKE} \neq \bot$: $`version \gets v`$. break
+   - If source, then with $`version \gets v`$:
+     1. $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, version)`$
    - If journalist, then $\forall i$ key bundles, where $version_i$ is the version bundle $i$ was signed under:
      1. $`sk_R^{PKE} \gets sk_{R,i}^{PKE}`$
      2. $`sk_R^{APKE} \gets sk_{R,i}^{APKE}`$
@@ -1229,7 +1230,7 @@ The following values are part of the protocol configuration:
 | `ENVELOPE_LEN`              | `100,000 bytes`                                                  | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
 | `ROTATION_DEPLOY_BUFFER`    | `7 epochs`                                                       | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
 | `VERSION`                   | integer, e.g. `1`                                                | server, source, journalist | The current version of the protocol, used for sending and signing. See [version].                                                                                                                                                                                                                                                                                                           |
-| `SUPPORTED_VERSIONS`        | integer list, e.g. `[1, 2]`                                      | server, source, journalist | The versions a party accepts messages, roster entries and key bundles at. Includes `VERSION`. See [version].                                                                                                                                                                                                                                                                                |
+| `SUPPORTED_VERSIONS`        | integer list, e.g. `[1, 2]`                                      | server, source, journalist | The supported versions to derive source keys, accept roster entries, key bundles, and messages at. Includes `VERSION`. See [version].                                                                                                                                                                                                                                                       |
 
 The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source connections via Tor.
 
@@ -1246,6 +1247,7 @@ The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source co
 - The protocol currently offers quantum-resistant message encryption, but not quantum-resistant message authentication or message-fetching.
   See [status of post-quantum readiness].
 - A malicious server may omit journalist entries from the roster, or replay a journalist's earlier signed roster entry after revocation or unenrollment. Freshness is addressed in [issue #32](https://github.com/freedomofpress/securedrop-protocol/issues/32).
+- After a version revocation from a cryptographic weakness, source keys are rederived without a transition period and cannot be linked across the version update.
 
 ## Status of post-quantum readiness
 
@@ -1433,9 +1435,6 @@ insertion order.
 
 <!-- In protocol manuscript, $\mathcal{E}_H \subset \mathbb{Z}$ per Definition 4 of Alwen et al.
     (2020), ["Analyzing the HPKE Standard"][alwen-2020]. -->
-
-[^10]: `pks` is assumed to have this arity and sequence for the remainder of
-    this document.
 
 [^11]: `i` is zero-indexed for idiomatic implementation.
 
