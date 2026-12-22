@@ -141,6 +141,10 @@ pub(crate) fn newsroom_sig_path() -> Result<PathBuf> {
     Ok(data_dir()?.join("newsroom-sig.bin"))
 }
 
+pub(crate) fn fpf_vk_path() -> Result<PathBuf> {
+    Ok(data_dir()?.join("fpf-vk.bin"))
+}
+
 pub(crate) fn write_secret(path: &Path, contents: &[u8]) -> Result<()> {
     let mut file = fs::File::create(path).with_context(|| format!("writing {}", path.display()))?;
     #[cfg(unix)]

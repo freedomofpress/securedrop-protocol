@@ -6,11 +6,11 @@ use securedrop_protocol_minimal::wire::core::WelcomeBundle;
 use securedrop_protocol_minimal::wire::setup::{
     JournalistEphemeralKeyResponse, JournalistSetupRequest, JournalistSetupResponse,
 };
-use securedrop_protocol_minimal::{Enrollable, Journalist};
+use securedrop_protocol_minimal::{Enrollable, Journalist, VerifyingKey};
 
 use crate::storage::{
-    append_ephemeral_secrets, load_journalist, long_term_path, newsroom_sig_path, newsroom_vk_path,
-    write_secret,
+    append_ephemeral_secrets, fpf_vk_path, load_journalist, long_term_path, newsroom_sig_path,
+    newsroom_vk_path, write_secret,
 };
 
 pub(crate) fn init(force: bool) -> Result<()> {
@@ -38,9 +38,11 @@ pub(crate) fn init(force: bool) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn enroll(server: &str, force: bool) -> Result<()> {
+pub(crate) fn enroll(server: &str, fpf_vk_hex: &str, force: bool) -> Result<()> {
     let sig_path = newsroom_sig_path()?;
     let vk_path = newsroom_vk_path()?;
+    let fpf_vk_path = fpf_vk_path()?;
+
     if (sig_path.exists() || vk_path.exists()) && !force {
         bail!(
             "newsroom enrollment already exists at {} and {}\nuse `enroll --force` to overwrite it",
@@ -62,6 +64,15 @@ pub(crate) fn enroll(server: &str, force: bool) -> Result<()> {
         .json()?;
     let vk_nr = welcome.newsroom_verifying_key;
     let vk_nr_bytes = vk_nr.into_bytes();
+
+    let signature_nr_key = welcome.fpf_sig;
+    let fpf_vk = parse_fpf_vk(fpf_vk_hex)?;
+    if fpf_vk.verify(&vk_nr_bytes, &signature_nr_key).is_err() {
+        bail!(
+            "fpf key {} does NOT verify signature over newsroom key!",
+            fpf_vk_hex,
+        );
+    }
 
     // send our enrollment to the newsroom
     let request = JournalistSetupRequest {
@@ -86,6 +97,7 @@ pub(crate) fn enroll(server: &str, force: bool) -> Result<()> {
     }
     write_secret(&vk_path, &vk_nr_bytes)?;
     write_secret(&sig_path, &response.sig.as_bytes())?;
+    write_secret(&fpf_vk_path, fpf_vk_hex.as_bytes())?;
 
     println!("Enrolled with newsroom at {server}.\n");
     println!("Newsroom verifying key: {}", hex::encode(vk_nr_bytes));
@@ -93,6 +105,7 @@ pub(crate) fn enroll(server: &str, force: bool) -> Result<()> {
         "Newsroom signature:     {}",
         hex::encode(response.sig.as_bytes())
     );
+    println!("FPF trust root: {}", fpf_vk_hex);
     Ok(())
 }
 
@@ -100,6 +113,10 @@ pub(crate) fn replenish(server: &str, count: usize) -> Result<()> {
     // Journalist has to be enrolled first else we need to bail
     if !newsroom_vk_path()?.exists() {
         bail!("not enrolled yet\nrun `enroll --server <url>` first");
+    }
+
+    if !fpf_vk_path()?.exists() {
+        bail!("No FPF key pinned\nre-enroll with --force first and pin FPF VK");
     }
 
     let mut journalist = load_journalist()?;
@@ -126,4 +143,10 @@ pub(crate) fn replenish(server: &str, count: usize) -> Result<()> {
         response.stored
     );
     Ok(())
+}
+
+fn parse_fpf_vk(fpf_vk_hex: &str) -> Result<VerifyingKey> {
+    let mut fpf_vk_bytes = [0u8; VerifyingKey::LEN];
+    hex::decode_to_slice(fpf_vk_hex.trim(), &mut fpf_vk_bytes).unwrap();
+    Ok(VerifyingKey::from_bytes(fpf_vk_bytes))
 }
