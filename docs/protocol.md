@@ -196,7 +196,7 @@ Journalist keys:
 | Private Key         | Public Key          | Purpose       | Lifetime    | Algorithm                                     | Signed by       | Bundled in          |
 | ------------------- | ------------------- | ------------- | ----------- | --------------------------------------------- | --------------- | ------------------- |
 | $sk_J^{sig}$        | $vk_J^{sig}$        | Signing       | Long-term   | Ed25519                                       | $sk_{NR}^{sig}$ | [Roster]            |
-| $sk_J^{fetch}$      | $pk_J^{fetch}$      | Fetching      | TBD[^6]     | ristretto255                                  | $sk_J^{sig}$    | [Roster]            |
+| $sk_J^{fetch}$      | $pk_J^{fetch}$      | Fetching      | Long-term   | ristretto255                                  | $sk_J^{sig}$    | [Roster]            |
 | $sk_J^{APKE}$       | $pk_J^{APKE}$       | Message (out) | Long-term   | DHKEM(X25519, HKDF-SHA256) + ML-KEM-768 [^13] | $sk_J^{sig}$    | [Roster]            |
 | $sk_{J,i}^{APKE_E}$ | $pk_{J,i}^{APKE_E}$ | Message (in)  | Short-lived | DHKEM(X25519, HKDF-SHA256) + ML-KEM-768 [^13] | $sk_J^{sig}$    | [Signed key bundle] |
 | $sk_{J,i}^{PKE_E}$  | $pk_{J,i}^{PKE_E}$  | Metadata (in) | Short-lived | X-Wing(X25519, ML-KEM-768)                    | $sk_J^{sig}$    | [Signed key bundle] |
@@ -208,8 +208,6 @@ Source keys:
 | $sk_S^{fetch}$ | $pk_S^{fetch}$ | Fetching | Permanent[^7] | ristretto255                                  |           |              |
 | $sk_S^{APKE}$  | $pk_S^{APKE}$  | Message  | Permanent[^7] | DHKEM(X25519, HKDF-SHA256) + ML-KEM-768 [^13] |           | [Key bundle] |
 | $sk_S^{PKE}$   | $pk_S^{PKE}$   | Metadata | Permanent[^7] | X-Wing(X25519, ML-KEM-768)                    |           | [Key bundle] |
-
-[^6]: **TODO:** https://github.com/freedomofpress/securedrop-protocol/blob/a0252a8ee7a6e4051c65e4e0c06b63d6ce921110/docs/wip-protocol-0.3.md?plain=1#L87
 
 ### Objects
 
@@ -858,8 +856,6 @@ The final message payload to the server includes: the message ciphertext, made u
 |                                                        |                     | $pk_R^{PKE}$   |
 |                                                        |                     | $pk_R^{fetch}$ |
 
-Then, for some message $m$, and $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$:
-
 | Sender                                         |                                                     | Server                                           |
 | ---------------------------------------------- | --------------------------------------------------- | ------------------------------------------------ |
 | [Encrypt message](#sender-encrypt-message) $m$ |                                                     |                                                  |
@@ -904,7 +900,7 @@ Upon receipt of the message ciphertext, metadata ciphertext, and message deliver
 
 The server computes the expiry epoch $`e_{exp} = \text{Epoch}(t) + r`$ by taking the epoch of the current time $t$ plus a random offset epoch $r$. The value $r$ is sampled from the discrete uniform distribution centered at `MESSAGE_EXPIRY_MEAN` with half width `MESSAGE_EXPIRY_HALF_WIDTH` (see [config]). Quantizing to epochs limits precision of the stored value and allows the server to run a scheduled job at that granularity. The server MUST delete a message once the current epoch passes the expiration epoch. The server MUST NOT store the submission time $t$.
 
-On $`\texttt{SendMessage}(C_S, X, Z)`$, the server:
+On $`\texttt{SendMessage}(C_S, X, Z)`$ with $`\mu = \text{MESSAGE\_EXPIRY\_MEAN}, w = \text{MESSAGE\_EXPIRY\_HALF\_WIDTH}`$, the server:
 
 1. If `MAX_MESSAGES` stored: reject
 2. $`id \gets^{\$} \{0,1\}^{il}`$ for length $il$
@@ -1190,7 +1186,7 @@ The following values are part of the protocol configuration:
 | `SKEW_nr`                   | `300 sec` (5 minutes)                                            | server                     | The length, in seconds, of allowable clock skew between server and journalist when accepting uploaded bundles.                                                                                                                                                                                                                                                                              |
 | `SKEW_c`                    | `3600 sec` (1 hour)                                              | source, journalist         | The length, in seconds, of allowable clock skew between a sender and server when checking bundle validity.                                                                                                                                                                                                                                                                                  |
 | `MAX_MESSAGES`              | `500`                                                            | server                     | The maximum number of messages the server can store, equal to the number of challenges the server sends to each party when they try to fetch messages.                                                                                                                                                                                                                                      |
-| `MESSAGE_EXPIRY_MEAN`       | `37 epochs`                                                      | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
+| `MESSAGE_EXPIRY_MEAN`       | `35 epochs`                                                      | server                     | The mean epoch offset added to the message submission epoch to obtain the expiry epoch. Deletion occurs after the expiry epoch ends.                                                                                                                                                                                                                                                        |
 | `MESSAGE_EXPIRY_HALF_WIDTH` | `1-5 epochs`                                                     | server, journalist         | A region-specific value ranging from 1 to 5 epochs. Used as the half-width of the uniform distribution around `MESSAGE_EXPIRY_MEAN` for the message's expiration epoch. Must be strictly less than `MESSAGE_EXPIRY_MEAN`. Configuration depends on the regional anonymity set size; it will be larger when anonymity sets are small to prevent traffic correlation with message expiration. |
 | `MESSAGE_RETENTION`         | `MESSAGE_EXPIRY_MEAN + MESSAGE_EXPIRY_HALF_WIDTH` (38–42 epochs) | server, journalist         | Derived. The maximum number of epochs that a message may be stored after submission.                                                                                                                                                                                                                                                                                                        |
 | `ENVELOPE_LEN`              | `100,000 bytes`                                                  | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
