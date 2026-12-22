@@ -169,12 +169,14 @@ The protocol is defined with a single integer version that identifies the crypto
 
 A version can either be updated to a newer version, or revoked. Revoking a version can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. If a version is revoked because of cryptographic weakness, messages encrypted with that version MUST be discarded and both long-term and short-lived keys MUST be rotated (see [rotation][step 3.3] for journalists and [source key derivation][step 4] for sources).
 
-The version is never transmitted in cleartext: it is encoded as a [`Version`][objects] and bound to every message through the HPKE `info` parameter of both the [SD-PKE] and [SD-APKE] ciphertexts. We assume that client software is synchronized through regular updates and the server and client software pins `VERSION` and `SUPPORTED_VERSIONS` (see [config]). `SUPPORTED_VERSIONS` includes the current `VERSION` and previous versions to allow successful encryption and decryption of messages still on the server during a version update. Source keys are rotated automatically with a version bump and MAY be linked with an application-level message binding the identities during a routine update. Journalists' long-term encryption keys are regenerated only if the version change their types. Since a journalists' verification key stays the same, the newsroom does not require manual verification. For details on a rotation procedure, see [version rollouts](./README.md#version-rollouts).
+The version is never transmitted in cleartext: it is encoded as a [`Version`][objects] and bound to every message through the HPKE `info` parameter of both the [SD-PKE] and [SD-APKE] ciphertexts. We assume that client software is synchronized through regular updates and the server and client software pins `VERSION` and `SUPPORTED_VERSIONS` (see [config]). `SUPPORTED_VERSIONS` includes the current `VERSION` and previous versions to allow successful encryption and decryption of messages still on the server during a version update. Source keys are rotated automatically with a version bump and MAY be linked with an application-level message binding the identities during a routine update. Journalists' long-term encryption keys are regenerated only if the version change their types. Since a journalist's verification key stays the same, the newsroom does not require manual verification. For details on a rotation procedure, see [version rollouts](./README.md#version-rollouts).
 
-- Senders MUST encrypt with the pinned `VERSION` and MUST only encrypt to journalist keys signed under `VERSION`.
-- Receivers MUST discard messages whose version is not in `SUPPORTED_VERSIONS`.
 - Journalists MUST sign long-term keys and key bundles under each version in `SUPPORTED_VERSIONS`. Journalists MUST retain key pairs for each version in `SUPPORTED_VERSIONS`.
 - The server accepts roster entries and bundles at any `SUPPORTED_VERSIONS` (to allow for transitions in version rollout), and MUST delete any keys for other versions.
+- Senders MUST encrypt with the pinned `VERSION` and MUST only encrypt to journalist keys signed under `VERSION`. Sources MUST send their keys derived with `VERSION`.
+- When replying, a journalist encrypts with its pinned `VERSION` to the source keys from the source's most recent message (which may be derived for another version). A known limitation is if those keys are incompatible with `VERSION`, then the journalist cannot reply until the source sends a message at `VERSION`.
+- Because a reply's version may differ from the version of the source's keys that were replied to, a source MUST trial decrypt for each version in `SUPPORTED_VERSIONS` (see [decrypt messages](#receiver-decrypt-message)).
+- Receivers MUST discard messages whose version is not in `SUPPORTED_VERSIONS`.
 
 See [Protocol versioning](./README.md#protocol-versioning) for version rollouts and security considerations.
 
@@ -307,7 +309,9 @@ struct {
 
 If `availability` is `unavailable`, the server MUST omit the `bundle` from every `RosterEntry`.
 
-Each roster entry is specific to one version in `SUPPORTED_VERSIONS` (see [version]). Enrolled journalists MUST be present in the roster with at least one active entry and at most one active entry per version. Expired (scheduled rotation or unenrollment) or revoked (lost or compromised) journalists MUST also be present while $`\text{Epoch}(t) \leq e + \text{MESSAGE\_RETENTION}`$, where $t$ is the current time and $e$ is the epoch of their last status change (see [config]). The server records the latest status change epoch for each entry; it is not serialized.
+Each roster entry is specific to one version in `SUPPORTED_VERSIONS` (see [version]). A journalist MUST have at most one entry per version, and an enrolled journalist MUST have an active entry for each version in `SUPPORTED_VERSIONS` that they have uploaded long-term keys. Expired (scheduled rotation or unenrollment) or revoked (lost or compromised) journalists MUST also be present while $`\text{Epoch}(t) \leq e + \text{MESSAGE\_RETENTION}`$, where $t$ is the current time and $e$ is the epoch of their last status change (see [config]). The server records the latest status change epoch for each entry; it is not serialized.
+
+The `version` field covers the journalist signature over the long-term keys `journalist_sig` and the short-lived keys `bundle`. The newsroom signature over the journalist covers $vk_J^{sig}$ and status, so all entries for the same journalist long-term key MUST have the same status.
 
 In the specification, a roster entry is written as $`(version, vk_J^{sig}, pk_J^{fetch}, pk_J^{APKE}, status_J, \sigma_{NR}^J, \sigma_J, bundle_J)`$. Let $`roster_{active} \subseteq roster`$ be the set of entries where $`status_J = \texttt{active}`$ and $`version = \texttt{VERSION}`$. Entries at other versions are verified but excluded from $`roster_{active}`$.
 
@@ -479,6 +483,7 @@ a freshly generated short-lived SD-APKE (message) public key and short-lived SD-
 When receiving a signed key bundle for a journalist at time `t`, the server MUST:
 
 - Verify that the bundle's version is in `SUPPORTED_VERSIONS`
+- Verify that the journalist's long-term keys are stored for that version ([step 3.1])
 - Verify the signature over the version and payload
 - Compute the current epoch $`e_{current} = \text{Epoch}(t)`$ and the latest allowable epoch $`e_{max} = \text{Epoch}(t + \text{SKEW}_{nr}) + \text{REPLENISHMENT}`$
 - Verify the bundle's epoch is within the inclusive range $`[e_{current}, e_{max}]`$
@@ -531,7 +536,7 @@ The 16-byte BIP39 entropy is used directly as the master key $mk$. From $mk$,
 four private keys are derived using a domain-separated KDF,
 instantiated as [HKDF-SHA256][RFC 5869] with $mk$ as the input keying material,
 the fixed ASCII application-specific salt `securedrop-source-v1` as
-the `salt` parameter, the per-key label below concatenated with $NR$ (see [newsroom id]) and [version][version] as the `info` parameter, and an
+the `salt` parameter, the per-key label below concatenated with $NR$ (see [newsroom id]) and [version] as the `info` parameter, and an
 output length of $n$ bits as required by each consumer:
 
 - 256 bits for $sk_S^{APKE}(\text{DH})$ and $sk_S^{PKE}$
@@ -720,8 +725,6 @@ $\text{SD-PKE}[\text{KEM}_H, \text{AEAD}, \text{KS}]$ instantiates [HPKE
 | $`(c, c') \gets^{\$} \text{Enc}(pk_R^{PKE}, m, aad, info)`$ | Encrypt a message $m$ via HPKE in [`mode_base`][RFC 9180 §5] |
 | $`m \gets \text{Dec}(sk_R^{PKE}, (c, c'), aad, info)`$      | Decrypt a message $m$ via HPKE in [`mode_base`][RFC 9180 §5] |
 
-The sender passes its pinned `VERSION`, encoded as a [`Version`][objects], as the `info` parameter, and an empty `aad`. The receiver passes the version it is trying (see [step 7][message-fetching]). A ciphertext therefore only decrypts under the version it was encrypted for.
-
 Concretely, using HPKE's [single-shot APIs][RFC 9180 §6.1]:
 
 ```python
@@ -737,6 +740,8 @@ def Dec(skR, (c, cp), aad, info):  # where cp = c' in (c, cp)
     m = HPKE.OpenBase(enc=c, skR=skR, info=info, aad=aad, ct=cp)
     return m
 ```
+
+The sender passes its pinned `VERSION`, encoded as a [`Version`][objects], as the `info` parameter, and an empty `aad`. The receiver passes the version it is trying (see [step 7][message-fetching]). A ciphertext therefore only decrypts under the version it was encrypted for.
 
 ### Messaging protocol steps
 
@@ -818,7 +823,8 @@ On receiving $`wb, roster`$, the sender:
    1. If $`\text{SIG.Vfy}(vk_{NR}^{sig}, \texttt{nr-sig} \Vert vk_J^{sig} \Vert status_J, \sigma_{NR}^{J}) = 0`$: abort
    2. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-ltk} \Vert version \Vert (pk_J^{APKE}, pk_J^{fetch}), \sigma_J) = 0`$: abort
    3. If $`(vk_J^{sig}, version) \in seen`$: abort. Else $`seen \gets seen \cup \{(vk_J^{sig}, version)\}`$
-   4. If $`bundle_J \neq \bot`$:
+   4. If there exists another entry with $vk_J^{sig}$ and a status not equal to $status_J$: abort
+   5. If $`bundle_J \neq \bot`$:
       1. If $`status_J \neq \texttt{active}`$ or $`roster.availability = \texttt{unavailable}`$: abort
       2. Let $`(\sigma_{J,i}, pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}, e_{J,i}) \gets bundle_J`$
       3. If $`\text{SIG.Vfy}(vk_J^{sig}, \texttt{j-sig-stk} \Vert version \Vert (pk_{J,i}^{APKE_E}, pk_{J,i}^{PKE_E}) \Vert e_{J,i}, \sigma_{J,i}) = 0`$: abort
@@ -919,6 +925,9 @@ For message $m$, the sender:
 
 > [!NOTE]
 > $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of `VERSION`, the [ML-KEM ciphertext] $c_2$, $`pk_R^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
+
+> [!NOTE]
+> In the reply case, the keys of the source $R$ to whom the journalist is replying may be derived at a different version than the journalist's `VERSION` during a version rollout. The journalist still encrypts with `VERSION`. If the keys are incompatible with the new version, then the journalist must abort and wait until a new message is sent from the source at the updated `VERSION`.
 
 #### Server receipt
 
@@ -1038,8 +1047,9 @@ On receiving $`C_{S_k}`$ in response to `GetMessage`, the receiver:
 1. $`(ct^{APKE}, ct^{PKE}) \gets C_{S_k}`$
    - If source: select the key set $`(sk_R^{PKE}, sk_R^{APKE}, pk_R^{fetch})`$ derived with the same $NR$ and version $v$ as $`sk_{cid}`$.
 2. Recovers the sender's SD-APKE public key and the message version from the metadata ciphertext:
-   - If source, then with $`version \gets v`$:
-     1. $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, version)`$
+   - If source, then $`\forall v' \in \texttt{SUPPORTED\_VERSIONS}`$ in descending order:
+     1. $`pk_S^{APKE} \gets \text{SD-PKE.Dec}(sk_R^{PKE}, ct^{PKE}, -, v')`$
+     2. If $pk_S^{APKE} \neq \bot$: $`version \gets v'`$. break
    - If journalist, then $\forall i$ key bundles, where $version_i$ is the version bundle $i$ was signed under:
      1. $`sk_R^{PKE} \gets sk_{R,i}^{PKE}`$
      2. $`sk_R^{APKE} \gets sk_{R,i}^{APKE}`$
@@ -1144,8 +1154,6 @@ struct {
   APKEPublicKey sender_apke_pk;
 } MetadataPlaintext;
 ```
-
-The [version] is not part of either plaintext. It is bound as the HPKE `info` parameter of both ciphertexts.
 
 #### Ciphertexts
 
@@ -1444,7 +1452,7 @@ insertion order.
     `len(tag) || tag || m`, where `tag` is the variable-length tag
     as ASCII bytes, `len(tag)` is the length of the tag encoded as a
     single byte, and `m` is the preimage bytes. Tags MUST contain only ASCII
-    characters and MUST be at most 255 bytes.
+    characters and MUST be at most 255 bytes. A version is always encoded as a 2-byte big endian [`Version`][objects] immediately after the tag.
 
 [^13]: The [SD-APKE] key used for message encryption/decryption is composed of a classical and a quantum-resistant key.
 
