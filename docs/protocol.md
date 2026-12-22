@@ -40,8 +40,8 @@ consideration.
   - [Sequence diagram]
 - [API]
 - [Keys]
-  - [Objects]
   - [Key hierarchy]
+  - [Objects]
   - [Key setup steps]
 - [Messaging protocol]
   - [Notation]
@@ -57,6 +57,7 @@ consideration.
   - [Building blocks: formal definitions]
   - [Domain separators]
 - [Changelog]
+- [Footnotes]
 
 ## Overview
 
@@ -1390,6 +1391,27 @@ Encrypted Whistleblowing for All"][berra-2026], using standard HPKE modes
 
 ### 0.4
 
+<!-- TODO: Make and link 0.4 tag -->
+
+Major changes from the paper include:
+
+**Keys and messaging**
+
+- Journalists use short-lived keys valid for an epoch period rather than ephemeral key bundles for messaging [#421](https://github.com/freedomofpress/securedrop-protocol/pull/421).
+- Journalist long-term key rotation and unenrollment is described, adding a status for each journalist.
+- When the server's database hits maximum capacity, the server marks the roster entries as unavailable and serves no bundles.
+- Message expire with a fuzzy retention period policy [#464](https://github.com/freedomofpress/securedrop-protocol/pull/464)
+- Plaintexts are length-prefixed and padded to a fixed size.
+- All signatures carry domain separated tags.
+
+**Deployment and trust**
+
+- The deployment model in this specification is an FPF-endorsed instance, while [berra-2026] describes an autonomous instance.
+- A newsroom ID is deterministically derived from $vk_{NR}^{sig}$, and binds source keys, messages, and challenges to one instance [#531](https://github.com/freedomofpress/securedrop-protocol/pull/531).
+- The newsroom key is bound to the instance's onion address with FPF's signature [#535](https://github.com/freedomofpress/securedrop-protocol/pull/535).
+
+## Footnotes
+
 <!--
 ## Footnotes
 
@@ -1447,6 +1469,7 @@ insertion order.
 [fetched]: #protocol-step-5-sender-fetches-keys-and-verifies-their-authenticity
 [fetch and decrypt flow]: #fetch-and-decrypt-flow
 [fpf key rotation]: #fpf-key-rotation
+[footnotes]: #footnotes
 [glossary]: #glossary
 [hpke parameters]: #hpke-ad-and-info-parameters
 [introduction]: #introduction
