@@ -654,17 +654,19 @@ The `ad` and `info` parameters commit to material not otherwise bound to the [au
 These parameters MUST NOT be transmitted with the ciphertext, but must be constructed independently by sender and receiver as described below.
 HPKE decryption will fail unless sender and receiver use the same values for `ad` and `info`.
 
-During [`RequestKeys`][fetched], parties fetch $vk_{NR}^{sig}$ and can compute $NR_ID$ (`ad`).
+`ad`: During [`RequestKeys`][fetched], parties fetch $vk_{NR}^{sig}$ and can compute $NR_ID$.
+Subsequently, they pass `ad=NR_ID` in `AuthEnc` and `AuthDec` during message encryption or decryption, respectively.
 Implementors SHOULD provide a verification mechanism establishing a link between $vk_{NR}$ and a trusted entity.[^16]
 
-During message encryption, the sender supplies `pkR_fetch` (recipient's fetch public key) to the `AuthEnc` wrapper function. The final `info` parameter passed to `HPKE.SealAuthPSK` concatenates: `c2` (the [ML-KEM ciphertext]); `pkS` (sender's SD-APKE public key); and `pkR_fetch`.
+`info`: During message encryption, the sender supplies `pkR_fetch` (recipient's fetch public key) as `info_incl` to the `AuthEnc` wrapper function. The final `info` parameter passed to `HPKE.SealAuthPSK` concatenates: `c2` (the [ML-KEM ciphertext]); `pkS` (sender's SD-APKE public key); and `pkR_fetch`.
 
-During decryption, the receiver supplies `ad=NR_ID`, then reconstructs the `info` parameter using: `c2` (transmitted in encrypted message payload); `pkS` (by decrypting the [SD-PKE ciphertext][metadata ciphertext]), and `pkR_fetch` (not transmitted, receiver knows their own key).[^17]
+During decryption, the receiver reconstructs the `info` parameter using: `c2` (transmitted in encrypted message payload); `pkS` (by decrypting the [SD-PKE ciphertext][metadata ciphertext]), and `pkR_fetch` (not transmitted, receiver knows their own key).[^17]
 
 Conformant implementations of HPKE pass the `info` parameter to [`KeySchedule()`][RFC 9180 §5.1] and `ad` as Associated Data to the underlying AEAD, but do not transmit either with the ciphertext.
 This is a requirement, since `info` includes cleartext public keys, which are identifying.
 
 This `info` parameter is greater than 64 bytes. Implementors MUST ensure that the HPKE implementation and the underlying AEAD support a sufficiently long `info` parameter, or implement a modification to the protocol that hashes the concatenated values to the supported `info` length.
+Future changes to these parameters MUST be evaluated with respect to [HPKE's specified restrictions on input length](https://www.rfc-editor.org/info/rfc9180/#section-7.2.1).
 
 **Why these parameters?** The sender binds material to the SD-APKE ciphertext:
 
