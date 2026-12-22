@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use anyhow::{Error, anyhow};
 use rand::{CryptoRng, Rng, RngExt};
-use securedrop_protocol_minimal::challenge::MAX_MESSAGES;
 use securedrop_protocol_minimal::keys::NewsroomKeyPair;
+use securedrop_protocol_minimal::server::MAX_MESSAGES;
 use securedrop_protocol_minimal::server::challenge::compute_fetch_challenges;
 use securedrop_protocol_minimal::wire::core::{
     JournalistEphemeralKeys, JournalistLongTermView, MessageChallengeFetchRequest,
@@ -249,18 +249,28 @@ impl Server {
     ///
     /// Stores the envelope under a freshly generated random message ID and
     /// returns the ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the server already stores [`MAX_MESSAGES`]
+    /// messages. The submission is not stored, since it could not be returned
+    /// in the fixed-size challenge response (step 7).
     pub fn handle_message_submit<R: Rng + CryptoRng>(
         &mut self,
         message: Envelope,
         rng: &mut R,
-    ) -> Uuid {
+    ) -> Result<Uuid, Error> {
+        if self.messages.len() >= MAX_MESSAGES {
+            return Err(anyhow!("Server is at capacity ({MAX_MESSAGES} messages)"));
+        }
+
         let mut bytes = [0u8; 16];
         rng.fill_bytes(&mut bytes);
         let message_id = uuid::Builder::from_random_bytes(bytes).into_uuid();
 
         self.messages.insert(message_id, message);
 
-        message_id
+        Ok(message_id)
     }
 
     /// Compute "hints"/challenges for message id fetch request (step 7)

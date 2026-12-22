@@ -6,12 +6,6 @@ use crate::primitives::provider::{self, chacha20poly1305::KEY_LEN, constants::LE
 
 use crate::primitives::ristretto255::DHPublicKey;
 
-/// Fixed number of message ID entries to return in privacy-preserving fetch
-///
-/// This prevents traffic analysis by always returning the same number of entries,
-/// regardless of how many actual messages exist.
-pub const MAX_MESSAGES: usize = 10;
-
 /// Fixed, public salt for challenge id encryption.
 const CHALLENGE_SALT: &[u8; 23] = b"securedrop-challenge-v1";
 

@@ -10,11 +10,6 @@ let _ =
   let open Libcrux_hkdf in
   ()
 
-/// Fixed number of message ID entries to return in privacy-preserving fetch
-/// This prevents traffic analysis by always returning the same number of entries,
-/// regardless of how many actual messages exist.
-let v_MAX_MESSAGES: usize = mk_usize 10
-
 /// Fixed, public salt for challenge id encryption.
 let v_CHALLENGE_SALT: t_Array u8 (mk_usize 23) =
   let list =
