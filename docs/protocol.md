@@ -169,7 +169,7 @@ The protocol is defined with a single integer version that identifies the crypto
 
 A version can either be updated to a newer version, or revoked. Revoking a version can occur (1) if there is a security critical issue in parsing, format, padding or other issue or (2) if there is a weakness in the cryptographic primitives. If a version is revoked because of cryptographic weakness, messages encrypted with that version MUST be discarded and both long-term and short-lived keys MUST be rotated (see [rotation][step 3.3] for journalists and [source key derivation][step 4] for sources).
 
-The version is never transmitted in cleartext: it is encoded as a [`Version`][objects] and bound to every message through the HPKE `info` parameter of both the [SD-PKE] and [SD-APKE] ciphertexts. We assume that client software is synchronized through regular updates and the server and client software pins `VERSION` and `SUPPORTED_VERSIONS` (see [config]). `SUPPORTED_VERSIONS` includes the current `VERSION` and previous versions to allow successful encryption and decryption of messages still on the server during a version update. Source keys are rotated automatically with a version bump and MAY be linked with an application-level message binding the identities during a routine update. Journalists' long-term encryption keys are regenerated only if the version change their types. Since a journalist's verification key stays the same, the newsroom does not require manual verification. For details on a rotation procedure, see [version rollouts](./README.md#version-rollouts).
+The version is never transmitted in cleartext: it is encoded as a [`Version`][objects] and bound to every message through the HPKE `info` parameter of both the [SD-PKE] and [SD-APKE] ciphertexts. We assume that client software is synchronized through regular updates and the server and client software pins `VERSION` and `SUPPORTED_VERSIONS` (see [config]). `SUPPORTED_VERSIONS` includes the current `VERSION` and previous versions to allow successful encryption and decryption of messages still on the server during a version update. Journalists' long-term encryption keys and source keys are regenerated only if the version change their types. Since a journalist's verification key stays the same, the newsroom does not require manual verification. For details on a rotation procedure, see [version rollouts](./README.md#version-rollouts).
 
 - Journalists MUST sign long-term keys and key bundles under each version in `SUPPORTED_VERSIONS`. Journalists MUST retain key pairs for each version in `SUPPORTED_VERSIONS`.
 - The server accepts roster entries and bundles at any `SUPPORTED_VERSIONS` (to allow for transitions in version rollout), and MUST delete any keys for other versions.
@@ -536,23 +536,23 @@ The 16-byte BIP39 entropy is used directly as the master key $mk$. From $mk$,
 four private keys are derived using a domain-separated KDF,
 instantiated as [HKDF-SHA256][RFC 5869] with $mk$ as the input keying material,
 the fixed ASCII application-specific salt `securedrop-source-v1` as
-the `salt` parameter, the per-key label below concatenated with $NR$ (see [newsroom id]) and [version] as the `info` parameter, and an
+the `salt` parameter, the per-key label below concatenated with $NR$ (see [newsroom id]), and an
 output length of $n$ bits as required by each consumer:
 
 - 256 bits for $sk_S^{APKE}(\text{DH})$ and $sk_S^{PKE}$
 - 512 bits for $sk_S^{fetch}$ and $sk_S^{APKE}(\text{ML-KEM})$
 
-All source keys are long-term, fully determined by the passphrase and version, and unlinkable across different newsrooms.
+All source keys are long-term, fully determined by the passphrase, and unlinkable across different newsrooms. If a routine version update impacts key types, then the source MUST compute keys for the previous version in order to fetch messages encrypted with the previous version that remain on the server.
 
 | Source                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | $`wb, \_ \gets \texttt{RequestKeys}()`$; verify per [step 5]                                                                                |
 | $`NR \gets \text{SHA-256}(\texttt{securedrop-nr-v1} \Vert vk_{NR}^{sig})`$                                                                  |
 | $`mk \gets \text{BIP39.Entropy}(passphrase)`$                                                                                               |
-| $`sk_S^{fetch} \gets \text{KDF}(mk, \texttt{sourcefetchkey} \Vert NR \Vert \texttt{VERSION})`$                                              |
-| $`sk_S^{APKE}(\text{DH}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-dh} \Vert NR \Vert \texttt{VERSION})`$                                  |
-| $`sk_S^{APKE}(\text{ML-KEM}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-mlkem} \Vert NR \Vert \texttt{VERSION})`$                           |
-| $`sk_S^{PKE} \gets \text{KDF}(mk, \texttt{sourcePKEkey} \Vert NR \Vert \texttt{VERSION})`$                                                  |
+| $`sk_S^{fetch} \gets \text{KDF}(mk, \texttt{sourcefetchkey} \Vert NR)`$                                                                     |
+| $`sk_S^{APKE}(\text{DH}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-dh} \Vert NR)`$                                                         |
+| $`sk_S^{APKE}(\text{ML-KEM}) \gets \text{KDF}(mk, \texttt{sourceAPKEkey-mlkem} \Vert NR)`$                                                  |
+| $`sk_S^{PKE} \gets \text{KDF}(mk, \texttt{sourcePKEkey} \Vert NR)`$                                                                         |
 | If $NR_{prev}$ exists, compute $sk_{S,prev}^{fetch}, sk_{S,prev}^{APKE}, sk_{S,prev}^{PKE}$                                                 |
 | For each $`v \in \texttt{SUPPORTED\_VERSIONS} \setminus \{\texttt{VERSION}\}`$, compute $sk_{S,v}^{fetch}, sk_{S,v}^{APKE}, sk_{S,v}^{PKE}$ |
 
@@ -927,7 +927,7 @@ For message $m$, the sender:
 > $\text{SD-APKE.AuthEnc}()$ passes an `info` parameter to the underlying AEAD comprised of `VERSION`, the [ML-KEM ciphertext] $c_2$, $`pk_R^{fetch}`$, and $`pk_S^{APKE}`$. See [HPKE info parameter].
 
 > [!NOTE]
-> In the reply case, the keys of the source $R$ to whom the journalist is replying may be derived at a different version than the journalist's `VERSION` during a version rollout. The journalist still encrypts with `VERSION`. If the keys are incompatible with the new version, then the journalist must abort and wait until a new message is sent from the source at the updated `VERSION`.
+> In the reply case, the keys of the source $R$ to whom the journalist is replying may be derived at a different version than the journalist's `VERSION` in case the version changes key types. The journalist still encrypts with `VERSION`. If the keys are incompatible with the new version, then the journalist must abort and wait until a new message is sent from the source at the updated `VERSION`.
 
 #### Server receipt
 
@@ -1238,7 +1238,7 @@ The following values are part of the protocol configuration:
 | `ENVELOPE_LEN`              | `100,000 bytes`                                                  | source, journalist, server | The fixed size of an encrypted envelope (message payload), holding the metadata and message ciphertext and fetch hints.                                                                                                                                                                                                                                                                     |
 | `ROTATION_DEPLOY_BUFFER`    | `7 epochs`                                                       | FPF, server                | Epochs between FPF issuing a rotation signature and the newsroom serving the new key. Used to calculate the rotation period.                                                                                                                                                                                                                                                                |
 | `VERSION`                   | integer, e.g. `1`                                                | server, source, journalist | The current version of the protocol, used for sending and signing. See [version].                                                                                                                                                                                                                                                                                                           |
-| `SUPPORTED_VERSIONS`        | integer list, e.g. `[1, 2]`                                      | server, source, journalist | The supported versions to derive source keys, accept roster entries, key bundles, and messages at. Includes `VERSION`. See [version].                                                                                                                                                                                                                                                       |
+| `SUPPORTED_VERSIONS`        | integer list, e.g. `[1, 2]`                                      | server, source, journalist | The supported versions to accept roster entries, key bundles, and messages at. Includes `VERSION`. See [version].                                                                                                                                                                                                                                                                           |
 
 The value for `SKEW_c` is larger than the server's `SKEW_nr` to handle source connections via Tor.
 
