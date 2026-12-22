@@ -143,6 +143,43 @@ For long-term keys, it will be necessary to implement the infrastructure to supp
 
 A good existing protocol for serving the revocation would be OCSP stapling served back directly by the SecureDrop server, so that clients (both sources and journalists) do not have to perform external requests. Otherwise we could find a way to (ab)use the current internet revocation infrastructure and build on top of that.
 
+### Protocol versioning
+
+The protocol [version](./protocol.md#version) is never transmitted in cleartext. Senders always encrypt with the latest version pinned in the client software, and receivers accept messages with versions in `SUPPORTED_VERSIONS`. Clients are kept up to date through regular updates.
+
+#### Downgrade prevention
+
+A downgrade attack causes a sender to encrypt or a receiver to accept a message under an older version. The protocol prevents this by:
+
+- Version pinning and ciphertext binding: A sender always encrypts with the latest pinned `VERSION` in their software and commits to it within the `info` parameter of both the SD-PKE metadata ciphertext and the SD-APKE ciphertext. The SD-PKE metadata ciphertext is unauthenticated, meaning anyone can create a metadata ciphertext that decrypts under a downgraded version. If this happens, an honest SD-APKE ciphertext will fail decryption because the receiver will construct a mismatching `info`, and the receiver does not retry with another version.
+- Version bound keys: A server cannot downgrade an updated sender by serving keys from stale versions in the roster entries or key bundles. The long-term keys and bundles are signed over the version and senders verify signatures and ensure that they match the pinned `VERSION`. This guarantees freshness of the journalist keys; keys signed under an older version fail verification.
+- Recipient version checks: Receivers only attempt decryption with versions in the pinned `SUPPORTED_VERSIONS`, so a message at any other version fails to decrypt and is discarded. A journalist decrypts each message using the version of the bundle it was encrypted to, so a malicious sender cannot choose a version that differs from the uploaded bundle. Sources use the key set whose fetch key solved the challenge, and then must trial decrypt the metadata ciphertext for each version in `SUPPORTED_VERSIONS`, newest first, accepting replies at the first version that decrypts. This is because a reply's version is not always the same version as the source key set, since a journalist always encrypts at their own `VERSION`.
+
+However, downgrade prevention is limited by:
+
+- Outdated software: An out of date client software will have a stale version, so a malicious server may still serve old versions. This is only possible for up to `REPLENISHMENT` epochs, assuming that journalists have up-to-date software and upload bundles with the latest version.
+- Revoked versions: A version revoked due to cryptographic weakness may affect confidentiality of messages already sent and stored on the server. Journalist and source keys must be rotated, and sources may not be linkable after the rotation.
+- If a message reply is on the server with an old version, it is impossible to distinguish whether it happened before or after a version bump that happens within the message expiry. Receivers accept replies at any version in `SUPPORTED_VERSIONS`.
+
+#### Version rollouts
+
+The [protocol](./protocol.md) describes the client and server behavior in terms of the pinned `VERSION` and `SUPPORTED_VERSIONS` configuration. The following describes the process of a version rollout, using a bump from version $1$ to $2$ as an example:
+
+1. Add the new version $2$ to `SUPPORTED_VERSIONS` to allow for new journalists' keys.
+   1. FPF builds and releases new client and server software with the new `SUPPORTED_VERSIONS = [1, 2]`.
+   2. Updated journalists re-sign their existing long-term encryption keys (or new ones, if the version changes their types) with their existing verification key and generate and sign new key bundles with the new version, allowing the server to store the next versions' keys.
+   3. Senders still encrypt with the current `VERSION`.
+   4. Sources MAY choose to send a message at the current `VERSION` that contains their new public keys derived with the new version. This links their identity across the update and allows replies to the new versioned keys.
+2. Set `VERSION` to the new version and allow clients to update.
+   1. FPF distributes new client and server code with updated `VERSION`.
+   2. Updated senders MUST encrypt at the latest pinned `VERSION`. If the new version changes key types, a journalist cannot reply to a source's keys derived for the previous version, and MUST wait for a message from the source at the new version.
+   3. Receivers accept messages in both `SUPPORTED_VERSIONS`. Sources receiving messages solve message fetching challenges with keys derived from all versions in `SUPPORTED_VERSIONS`. The fetch key that solved the challenge selects the source's key set that was used to address the source. This may differ from the version that was used to construct the message encryption, so the source MUST try to decrypt the metadata ciphertext with each version in `SUPPORTED_VERSIONS`, newest first.
+3. Once messages at the previous version are no longer retained on the server, remove it from `SUPPORTED_VERSIONS`.
+   1. FPF distributes software with the old version removed from `SUPPORTED_VERSIONS`.
+   2. The server MUST delete roster entries and bundles with the previous version, and receivers MUST discard messages at versions no longer present in `SUPPORTED_VERSIONS`.
+
+If a version is revoked due to cryptographic weakness, perform all three rollout steps at the same time, and re-enroll all journalists by rotating long-term keys and performing manual verification. Clients will fail to send messages until journalists have generated and updated new keys since they MUST send to keys at the pinned `VERSION`, and sources MUST NOT link their new keys to their previous keys, in case their previous keys are compromised.
+
 ### More hardening
 
 This protocol can be hardened further in specific parts, such as:
