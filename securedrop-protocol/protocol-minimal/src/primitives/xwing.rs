@@ -14,6 +14,7 @@ pub(crate) struct XWingPublicKey([u8; XWING_PUBLIC_KEY_LEN]);
 
 /// XWING private key.
 #[derive(Debug, Clone)]
+#[cfg_attr(not(hax), derive(zeroize::Zeroize, zeroize::ZeroizeOnDrop))]
 pub(crate) struct XWingPrivateKey([u8; XWING_PRIVATE_KEY_LEN]);
 
 impl XWingPublicKey {
@@ -137,6 +138,18 @@ mod tests {
     use proptest::prelude::*;
     use rand_chacha::ChaCha20Rng;
     use rand_core::SeedableRng;
+
+    #[test]
+    fn test_xwing_private_key_zeroize() {
+        use zeroize::{Zeroize, ZeroizeOnDrop};
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+
+        assert_zeroize_on_drop::<XWingPrivateKey>();
+        let mut secret = XWingPrivateKey::from_bytes([0xa5; XWING_PRIVATE_KEY_LEN]);
+        assert_ne!(secret.as_bytes(), &[0u8; XWING_PRIVATE_KEY_LEN]);
+        secret.zeroize();
+        assert_eq!(secret.as_bytes(), &[0u8; XWING_PRIVATE_KEY_LEN]);
+    }
 
     #[test]
     fn test_xwing_key_generation() {

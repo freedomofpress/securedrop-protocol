@@ -15,10 +15,12 @@ pub(crate) struct DhAkemPublicKey([u8; DH_AKEM_PUBLIC_KEY_LEN]);
 
 /// An DH-AKEM private key.
 #[derive(Debug, Clone)]
+#[cfg_attr(not(hax), derive(zeroize::Zeroize, zeroize::ZeroizeOnDrop))]
 pub(crate) struct DhAkemPrivateKey([u8; DH_AKEM_PRIVATE_KEY_LEN]);
 
 /// An DH-AKEM shared secret.
 #[derive(Debug, Clone)]
+#[cfg_attr(not(hax), derive(zeroize::Zeroize, zeroize::ZeroizeOnDrop))]
 pub(crate) struct DhAkemSecret([u8; DH_AKEM_SECRET_LEN]);
 
 impl DhAkemPublicKey {
@@ -159,6 +161,24 @@ mod tests {
     use proptest::prelude::*;
     use rand_chacha::ChaCha20Rng;
     use rand_core::SeedableRng;
+
+    #[test]
+    fn test_dh_akem_secrets_zeroize() {
+        use zeroize::{Zeroize, ZeroizeOnDrop};
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+
+        assert_zeroize_on_drop::<DhAkemPrivateKey>();
+        let mut secret = DhAkemPrivateKey::from_bytes([0xa5; DH_AKEM_PRIVATE_KEY_LEN]);
+        assert_ne!(secret.as_bytes(), &[0u8; DH_AKEM_PRIVATE_KEY_LEN]);
+        secret.zeroize();
+        assert_eq!(secret.as_bytes(), &[0u8; DH_AKEM_PRIVATE_KEY_LEN]);
+
+        assert_zeroize_on_drop::<DhAkemSecret>();
+        let mut secret = DhAkemSecret::from_bytes([0xa5; DH_AKEM_SECRET_LEN]);
+        assert_ne!(secret.as_bytes(), &[0u8; DH_AKEM_SECRET_LEN]);
+        secret.zeroize();
+        assert_eq!(secret.as_bytes(), &[0u8; DH_AKEM_SECRET_LEN]);
+    }
 
     #[test]
     fn test_dh_akem_key_generation() {

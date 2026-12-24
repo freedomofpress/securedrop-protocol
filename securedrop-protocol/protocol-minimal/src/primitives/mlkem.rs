@@ -18,6 +18,7 @@ pub(crate) struct MLKEM768PublicKey([u8; MLKEM768_PUBLIC_KEY_LEN]);
 
 /// MLKEM-768 private key.
 #[derive(Debug, Clone)]
+#[cfg_attr(not(hax), derive(zeroize::Zeroize, zeroize::ZeroizeOnDrop))]
 pub(crate) struct MLKEM768PrivateKey([u8; MLKEM768_PRIVATE_KEY_LEN]);
 
 impl MLKEM768PublicKey {
@@ -135,6 +136,18 @@ mod tests {
     use super::*;
     use rand_chacha::ChaCha20Rng;
     use rand_core::SeedableRng;
+
+    #[test]
+    fn test_mlkem768_private_key_zeroize() {
+        use zeroize::{Zeroize, ZeroizeOnDrop};
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+
+        assert_zeroize_on_drop::<MLKEM768PrivateKey>();
+        let mut secret = MLKEM768PrivateKey::from_bytes([0xa5; MLKEM768_PRIVATE_KEY_LEN]);
+        assert_ne!(secret.as_bytes(), &[0u8; MLKEM768_PRIVATE_KEY_LEN]);
+        secret.zeroize();
+        assert_eq!(secret.as_bytes(), &[0u8; MLKEM768_PRIVATE_KEY_LEN]);
+    }
 
     #[test]
     fn test_mlkem768_key_generation() {

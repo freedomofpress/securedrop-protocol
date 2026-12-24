@@ -41,6 +41,7 @@ uuid.workspace = true
 bip39 = { workspace = true, features = ["alloc"] }
 hex = { workspace = true, features = ["alloc"] }
 serde = { workspace = true, features = ["derive", "alloc"] }
+zeroize = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
 proptest.workspace = true

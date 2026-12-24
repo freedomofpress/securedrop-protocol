@@ -196,6 +196,7 @@ fn tagged_preimage<D: DomainTag>(msg: &[u8]) -> Vec<u8> {
 pub struct VerifyingKey([u8; KEY_LEN_ED25519]);
 
 /// An Ed25519 signing key.
+#[cfg_attr(not(hax), derive(zeroize::Zeroize, zeroize::ZeroizeOnDrop))]
 pub(crate) struct SigningSecretKey([u8; KEY_LEN_ED25519]);
 
 impl VerifyingKey {
@@ -326,6 +327,18 @@ mod tests {
     use proptest::prelude::*;
     use rand_chacha::ChaCha20Rng;
     use rand_core::SeedableRng;
+
+    #[test]
+    fn test_signing_secret_key_zeroize() {
+        use zeroize::{Zeroize, ZeroizeOnDrop};
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+
+        assert_zeroize_on_drop::<SigningSecretKey>();
+        let mut secret = SigningSecretKey::from_bytes([0xa5; KEY_LEN_ED25519]);
+        assert_ne!(secret.as_bytes(), &[0u8; KEY_LEN_ED25519]);
+        secret.zeroize();
+        assert_eq!(secret.as_bytes(), &[0u8; KEY_LEN_ED25519]);
+    }
 
     fn get_rng() -> ChaCha20Rng {
         let mut seed = [0u8; 32];
