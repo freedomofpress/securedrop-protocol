@@ -28,6 +28,9 @@ enum Command {
         /// Newsroom server URL, e.g. `http://localhost:8000`.
         #[arg(long, default_value = "http://127.0.0.1:8000")]
         server: String,
+        /// FPF verifying key as 64 hex characters.
+        #[arg(long = "fpf-vk")]
+        fpf_vk_hex: String,
         /// Overwrite an existing stored enrollment.
         #[arg(long)]
         force: bool,
@@ -64,7 +67,11 @@ enum Command {
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Init { force } => setup::init(force),
-        Command::Enroll { server, force } => setup::enroll(&server, force),
+        Command::Enroll {
+            server,
+            fpf_vk_hex,
+            force,
+        } => setup::enroll(&server, &fpf_vk_hex, force),
         Command::Replenish { server, count } => setup::replenish(&server, count),
         Command::Fetch { server } => fetch::fetch(&server),
         Command::Reply {
