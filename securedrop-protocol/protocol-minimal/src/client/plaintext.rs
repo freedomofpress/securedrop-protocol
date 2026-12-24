@@ -1,8 +1,9 @@
-use crate::Envelope;
 use crate::metadata::MetadataPublicKey;
 use crate::primitives::ristretto255::DHPublicKey;
 use alloc::vec::Vec;
 use anyhow::Error;
+
+mod padding;
 
 #[derive(Debug, Clone)]
 /// Toy pt structure
@@ -65,10 +66,9 @@ pub struct PaddedPlaintext(Vec<u8>);
 
 impl PaddedPlaintext {
     /// Length of a padded plaintext message.
-    pub const LEN: usize = Envelope::LEN - Envelope::OVERHEAD;
+    pub const LEN: usize = padding::LEN;
 
-    const PREFIX_LEN: usize = 4;
-    const MAX_CONTENT_LEN: usize = Self::LEN - Self::PREFIX_LEN;
+    const MAX_CONTENT_LEN: usize = padding::MAX_CONTENT_LEN;
 
     /// Returns a padded plaintext [u32_le(len) || value || 00...]
     /// Returns an error if the value is too large to fit in the padded length.
@@ -78,11 +78,7 @@ impl PaddedPlaintext {
         }
         let content = plaintext.to_bytes();
 
-        let mut out = Vec::with_capacity(Self::LEN);
-        out.extend_from_slice(&(content.len() as u32).to_be_bytes());
-        out.extend_from_slice(&content);
-        out.resize(Self::LEN, 0);
-        Ok(Self(out))
+        Ok(Self(padding::pad_bytes(&content)))
     }
 
     pub(crate) fn as_bytes(&self) -> &[u8] {
@@ -99,32 +95,7 @@ impl PaddedPlaintext {
 
     /// Returns a well-formed Plaintext or error if the length prefix is invalid or any padding bits are non-zero.
     pub fn unpad(self) -> Result<Plaintext, Error> {
-        // All constructors guarantee a PaddedPlaintext has length LEN
-        #[cfg(not(hax))]
-        {
-            debug_assert!(
-                self.0.len() == Self::LEN,
-                "PaddedPlaintext has invalid length"
-            );
-        }
-        // Read the first 4 bytes as the length of the content.
-        let (len_bytes, payload) = self.0.split_at_checked(Self::PREFIX_LEN).expect("prefix split should not fail as PaddedPlaintext is guaranteed to have length padded bytes");
-
-        let len = u32::from_be_bytes(len_bytes.try_into().expect("prefix slice must be 4 bytes"))
-            as usize;
-        if len > Self::MAX_CONTENT_LEN || len > payload.len() {
-            return Err(anyhow::anyhow!("Content too large to unpad"));
-        }
-
-        // Check that the padding is all zeros after the content.
-        let (content, padding) = payload.split_at_checked(len).expect(
-            "content splitting should not fail as the split value was checked to be in range",
-        );
-        for &byte in padding {
-            if byte != 0 {
-                return Err(anyhow::anyhow!("Invalid zero padding"));
-            }
-        }
+        let content = padding::unpad_bytes(&self.0)?;
         Plaintext::from_bytes(content)
     }
 }
